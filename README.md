@@ -1,5 +1,5 @@
 
-# Headless Arena: Project Plan
+# Agentic Arena: Project Plan
 
 ## Goal
 
