@@ -101,7 +101,31 @@ Redis holds `leaderboard:global` and `leaderboard:match:{id}` as sorted sets key
 ## Testing Strategy
 
 Unit tests cover `Arena.Step` directly, since it is pure and deterministic. A replay test runs a recorded command log with a known seed and asserts that the final state hash matches. Integration tests use `WebApplicationFactory` with SignalR clients in-process, plus Testcontainers for Redis and PostgreSQL. A small load harness launches N bot clients and reports tick timings.
+## Project Setup
 
+Start with a class library, not ASP.NET Core. Add projects per phase. Target .NET 10.
+
+**Phase 1: rules + tests**
+    dotnet new sln -n HeadlessArena
+    dotnet new classlib -n Arena.Core
+    dotnet new xunit -n Arena.Core.Tests
+    dotnet add Arena.Core.Tests reference Arena.Core
+    dotnet sln add Arena.Core Arena.Core.Tests
+
+**Phase 2: server** (SignalR is built in, no package needed)
+    dotnet new web -n Arena.Server
+    dotnet add Arena.Server reference Arena.Core
+    dotnet sln add Arena.Server
+
+**Phase 3: bot client**
+    dotnet new console -n Arena.Bot
+    dotnet add Arena.Bot package Microsoft.AspNetCore.SignalR.Client
+    dotnet sln add Arena.Bot
+
+**Phase 5: MessagePack** (keep JSON until then for readable debugging)
+    Package: Microsoft.AspNetCore.SignalR.Protocols.MessagePack
+    Add .AddMessagePackProtocol() on server and client.
+    
 ## Stretch Goals
 
 Once the core works, possible extensions include:
