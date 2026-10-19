@@ -109,27 +109,29 @@ Start with a class library, not ASP.NET Core. Add projects per phase. Target .NE
 
     ```bash
     dotnet new sln -n HeadlessArena
-    dotnet new classlib -n Arena.Core
-    dotnet new xunit -n Arena.Core.Tests
-    dotnet add Arena.Core.Tests reference Arena.Core
-    dotnet sln add Arena.Core Arena.Core.Tests
+    dotnet new classlib -n Arena.Contracts -o src/Arena.Contracts
+    dotnet new classlib -n Arena.Core -o src/Arena.Core
+    dotnet new xunit -n Arena.Core.Tests -o tests/Arena.Core.Tests
+    dotnet add src/Arena.Core reference src/Arena.Contracts
+    dotnet add tests/Arena.Core.Tests reference src/Arena.Core
+    dotnet sln add src/Arena.Contracts src/Arena.Core tests/Arena.Core.Tests
     ```
 
 **Phase 2: server** (SignalR is built in, no package needed)
 
     ```bash
-
-    dotnet new web -n Arena.Server
-    dotnet add Arena.Server reference Arena.Core
-    dotnet sln add Arena.Server
+    dotnet new web -n Arena.Server -o src/Arena.Server
+    dotnet add src/Arena.Server reference src/Arena.Core src/Arena.Contracts
+    dotnet sln add src/Arena.Server
     ```
 
 **Phase 3: bot client**
 
     ```bash
-    dotnet new console -n Arena.Bot
-    dotnet add Arena.Bot package Microsoft.AspNetCore.SignalR.Client
-    dotnet sln add Arena.Bot
+    dotnet new console -n Arena.Bot -o src/Arena.Bot
+    dotnet add src/Arena.Bot reference src/Arena.Contracts
+    dotnet add src/Arena.Bot package Microsoft.AspNetCore.SignalR.Client
+    dotnet sln add src/Arena.Bot
     ```
 
 **Phase 5: MessagePack** (keep JSON until then for readable debugging)
