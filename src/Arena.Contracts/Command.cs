@@ -11,8 +11,7 @@ public class Command
     public CommandType Type { get; }
     public int TargetX { get; }
     public int TargetY { get; }
-
-    public Command(int entityId, CommandType type, int targetX, int targetY)
+    public Command(int entityId, CommandType type, int targetX, int targetY )
     {
         EntityId = entityId;
         Type = type;
@@ -21,3 +20,12 @@ public class Command
     }
 }
 
+public class AttackCommand : Command
+{
+    public Direction Direction { get; }
+    public AttackCommand(int entityId, Direction direction)
+        : base(entityId, CommandType.Attack, 0, 0)
+    {
+        Direction = direction;
+    }
+}

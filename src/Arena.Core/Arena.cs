@@ -9,7 +9,7 @@ public class Arena
 
     private readonly List<Entity> _entities;
     // entities remember their positions, and the grid is a 2D array of entities. The arena is responsible for processing commands and updating the grid and entities accordingly.
-
+    private int tick = 0;
     public Arena(List<Entity> entities)
     {
 
@@ -25,6 +25,74 @@ public class Arena
         }
         _grid = new Grid(32, 32, entities);
 
+    }
+
+    public Entity? GetWinner()
+    {
+        return _entities
+            .OrderByDescending(e => e.Kills)
+            .ThenBy(e => e.Deaths)
+            .ThenBy(e => e.Id)
+            .FirstOrDefault();
+    }
+
+    public Grid Step(List<Command> commands)
+    {
+        tick++;
+        // Drain
+        // Happens on the server
+        // Movement
+        foreach (var command in commands.Where(c => c.Type == CommandType.Move))
+        {
+            ProcessCommand(command);
+        }
+        // Combat
+        foreach (var command in commands.Where(c => c.Type == CommandType.Attack))
+        {
+            ProcessCommand(command);
+        }
+        // Death
+
+        RemoveDeadEntities();
+
+        // Respawns and power-ups
+        if (tick % 60 == 0)
+        {
+            foreach (var entity in _entities.Where(e => e.Health <= 0))
+            {
+                RespawnEntity(entity);
+            }
+        }
+        return _grid;
+
+        // After 100 ticks, put power-ups on the grid
+        // Publish
+    }
+
+    public void RemoveDeadEntities()
+    {
+        foreach (var entity in _entities.Where(e => e.Health <= 0).ToList())
+        {
+            _entities.Remove(entity);
+            entity.Deaths++;
+            Console.WriteLine($"Entity {entity.Id} has been removed from the arena.");
+        }
+    }
+    public void RespawnEntity(Entity entity)
+    {
+        // if entity is dead, respawn it at a random unoccupied location on the grid with full health
+
+        var random = new Random();
+        int x, y;
+        do
+        {
+            x = random.Next(0, _grid.Width);
+            y = random.Next(0, _grid.Height);
+        } while (_entities.Any(e => e.X == x && e.Y == y && e.Health > 0));
+        entity.X = x;
+        entity.Y = y;
+        entity.Health = 100;
+        Console.WriteLine($"Entity {entity.Id} has respawned at ({x}, {y}).");
     }
 
 
@@ -50,7 +118,12 @@ public class Arena
                 }
                 break;
             case CommandType.Attack:
-                AttackEntity(entity, command.TargetX, command.TargetY);
+                if (command is not AttackCommand attackCommand)
+                {
+                    throw new ArgumentException("Invalid command type for attack.");
+                }
+                var (targetX, targetY) = GetAttackDirection(entity, attackCommand.Direction);
+                AttackAction(entity, _entities.FirstOrDefault(e => e.X == targetX && e.Y == targetY));
                 break;
             default:
                 throw new ArgumentException($"Unknown command type: {command.Type}");
@@ -73,32 +146,66 @@ public class Arena
         entity.X = targetX;
         entity.Y = targetY;
     }
-
-    public void AttackAction(Entity attacker, Entity target)
+    public (int, int) GetAttackDirection(Entity attacker, Direction direction)
     {
-        if (target.Health <= 0)
+        int targetX = attacker.X;
+        int targetY = attacker.Y;
+
+        switch (direction)
         {
-            throw new ArgumentException($"Target entity {target.Id} is already defeated.");
+            case Direction.Up:
+                targetY -= 1;
+                break;
+            case Direction.Down:
+                targetY += 1;
+                break;
+            case Direction.Left:
+                targetX -= 1;
+                break;
+            case Direction.Right:
+                targetX += 1;
+                break;
+            default:
+                throw new ArgumentException($"Invalid direction: {direction}");
         }
 
-        target.Health -= 25;
-
-        if (target.Health <= 0)
-        {
-            Console.WriteLine($"Entity {target.Id} has been defeated.");
-            _entities.Remove(target);
-        }
+        return (targetX, targetY);
     }
-    public void AttackEntity(Entity attacker, int targetX, int targetY)
+    public void AttackLocation(Entity attacker, int targetX, int targetY)
     {
         var targetEntity = _entities.FirstOrDefault(e => e.X == targetX && e.Y == targetY);
         if (targetEntity == null)
         {
-            throw new ArgumentException($"No entity found at position ({targetX}, {targetY}) to attack.");
+            Console.WriteLine($"No entity found at position ({targetX}, {targetY}) to attack, attacking empty space.");
         }
+
         AttackAction(attacker, targetEntity);
+    }
+
+    public void AttackAction(Entity attacker, Entity? target)
+    {
+        if (attacker == null || target == null)
+        {
+            throw new ArgumentException("Attacker or target entity is null.");
+        }
+
+        // For simplicity, let's say each attack reduces the target's health by 10.
+        target.Health -= 10;
+        
+        if (target.Health <= 0)
+        {
+            target.Health = 0;
+            attacker.Kills++;
+            Console.WriteLine($"Entity {attacker.Id} killed Entity {target.Id}.");
+        }
+        else
+        {
+            Console.WriteLine($"Entity {attacker.Id} attacked Entity {target.Id}. Target's health is now {target.Health}.");
+        }
 
     }
+
+
 }
 
 // How to 

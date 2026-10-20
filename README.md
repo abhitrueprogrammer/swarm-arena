@@ -59,7 +59,20 @@ The hub uses typed methods instead of chat-style string commands. Client to serv
 - `OnMatchEnded(MatchResult result)` reports the outcome.
 
 Bots authenticate with a simple JWT tied to a player account. A disconnected bot can rejoin as the same entity within 10 seconds before it is removed.
+## Events
 
+`Arena.Step` returns events alongside the snapshot. The snapshot shows the current state; events record what happened, such as who killed whom, which the state alone cannot show. Events are immutable records in `Arena.Contracts`, carry their tick, and are emitted in phase order so replays stay deterministic.
+
+- `MatchStarted(MatchId, Seed)` begins a match.
+- `EntityJoined(EntityId, PlayerId, X, Y)` places a new bot.
+- `EntityRemoved(EntityId)` follows an expired rejoin window.
+- `PowerUpPicked(EntityId, Type)` reports a pickup.
+- `Kill(VictimId, KillerIds)` reports a death and every credited attacker.
+- `Respawn(EntityId, X, Y)` returns a bot to the map.
+- `PowerUpSpawned(Type, X, Y)` places a power-up.
+- `MatchEnded(MatchId, Result)` reports the outcome.
+
+Moves and damage are not events, since the snapshot already shows them.
 ## Tech Stack
 
 | Concern | Choice |
