@@ -3,13 +3,17 @@ namespace Arena.Contracts;
 public record Entity
 {
     public int Id { get; }
-    public int X { get; set; }
-    public int Y { get; set; }
+    public int X { get; internal set; }
+    public int Y { get; internal set; }
+
+    public bool IsAlive { get; set; } = true; // entity is killed only on the next tick, until then attackers can attack it (max of 3), should promote strats
     public int Deaths { get; set; } = 0;
 
     public int Kills { get; set; } = 0;
 
     public int Health { get; set; } = 100;
+
+    public int AttackPower { get; set; } = 10;
 
     public Entity(int id, int x, int y)
     {

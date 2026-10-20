@@ -8,14 +8,13 @@ public class Arena
     private readonly Grid _grid;
     private readonly Random _random = new Random();
 
-    private readonly List<Entity> _entities;
+    private readonly List<Entity> _entities = new List<Entity>();
     // entities remember their positions, and the grid is a 2D array of entities. The arena is responsible for processing commands and updating the grid and entities accordingly.
     private int tick = 0;
     public Arena()
     {
-        _entities = new List<Entity>();
 
-        _grid = new Grid(32, 32, _entities);
+        _grid = new Grid(32, 32);
 
     }
 
@@ -45,7 +44,7 @@ public class Arena
         }
         // Death
 
-        RemoveDeadEntities();
+        Mark0HealthEntitiesAsDead();
 
         // Respawns and power-ups
         if (tick % 60 == 0)
@@ -61,34 +60,39 @@ public class Arena
         return _grid;
     }
 
-    public void RemoveDeadEntities()
+    public void Mark0HealthEntitiesAsDead()
     {
         foreach (var entity in _entities.Where(e => e.Health <= 0).ToList())
         {
-            _entities.Remove(entity);
+            entity.IsAlive = false;
             entity.Deaths++;
             Console.WriteLine($"Entity {entity.Id} has been removed from the arena.");
         }
     }
-    private (int X, int Y) GetRandomUnoccupiedLocation()
-    {
-        int x, y;
-        do
-        {
-            x = _random.Next(0, _grid.Width);
-            y = _random.Next(0, _grid.Height);
-        } while (_grid.GetEntityAt(x, y) != null);
-
-        return (x, y);
-    }
 
     public void RespawnEntity(Entity entity)
     {
-        var (x, y) = GetRandomUnoccupiedLocation();
-        _grid.SetEntityAt(x, y, entity);
-        entity.Health = 100;
-    }
+        if (!_grid.TryGetRandomFreeCell(_random, out var x, out var y))
+        {
+            throw new InvalidOperationException("No free cells available for respawn.");
+        }
 
+        _grid.TryPlace(x, y, entity);
+        entity.Health = 100;
+        entity.IsAlive = true;
+        Console.WriteLine($"Entity {entity.Id} has respawned at ({x}, {y}).");
+    }
+    public void AddEntity(Entity entity)
+    {
+        if (!_grid.TryGetRandomFreeCell(_random, out var x, out var y))
+        {
+            throw new InvalidOperationException("No free cells available for respawn.");
+        }
+
+        _grid.TryPlace(x, y, entity);
+        _entities.Add(entity);
+        Console.WriteLine($"Entity {entity.Id} has joined the arena at ({x}, {y}).");
+    }
 
     public void ProcessCommand(Command command)
     {
@@ -147,8 +151,8 @@ public class Arena
             throw new ArgumentException($"Target position ({targetX}, {targetY}) is already occupied by entity {targetEntity.Id}.");
         }
 
-        entity.X = targetX;
-        entity.Y = targetY;
+
+        _grid.TryPlace(targetX, targetY, entity);
     }
 
     public void AttackLocation(Entity attacker, int targetX, int targetY)
@@ -169,8 +173,11 @@ public class Arena
             throw new ArgumentException("Attacker or target entity is null.");
         }
 
-        // For simplicity, let's say each attack reduces the target's health by 10.
-        target.Health -= 10;
+        if (target.IsAlive)
+        {
+            target.Health -= attacker.AttackPower;
+
+        }
 
         if (target.Health <= 0)
         {
