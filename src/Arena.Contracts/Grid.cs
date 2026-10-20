@@ -20,6 +20,22 @@ public record Grid
         }
 
     }
+    public Entity? GetEntityAt(int x, int y)
+    {
+        if (x < 0 || x >= Width || y < 0 || y >= Height)
+        {
+            return null;
+        }
+        return _cells[x, y];
+    }
+    public void SetEntityAt(int x, int y, Entity? entity)
+    {
+        if (x < 0 || x >= Width || y < 0 || y >= Height)
+        {
+            throw new ArgumentOutOfRangeException($"Coordinates ({x}, {y}) are out of bounds.");
+        }
+        _cells[x, y] = entity;
+    }
 }
 
 

@@ -6,24 +6,16 @@ public class Arena
 {
 
     private readonly Grid _grid;
+    private readonly Random _random = new Random();
 
     private readonly List<Entity> _entities;
     // entities remember their positions, and the grid is a 2D array of entities. The arena is responsible for processing commands and updating the grid and entities accordingly.
     private int tick = 0;
-    public Arena(List<Entity> entities)
+    public Arena()
     {
+        _entities = new List<Entity>();
 
-        _entities = entities;
-
-        foreach (var entity in _entities)
-        {
-            if (entity.X < 0 || entity.X >= _grid.Width || entity.Y < 0 || entity.Y >= _grid.Height)
-            {
-                throw new ArgumentException($"Entity {entity.Id} is out of bounds.");
-            }
-
-        }
-        _grid = new Grid(32, 32, entities);
+        _grid = new Grid(32, 32, _entities);
 
     }
 
@@ -63,10 +55,10 @@ public class Arena
                 RespawnEntity(entity);
             }
         }
-        return _grid;
 
         // After 100 ticks, put power-ups on the grid
         // Publish
+        return _grid;
     }
 
     public void RemoveDeadEntities()
@@ -78,23 +70,24 @@ public class Arena
             Console.WriteLine($"Entity {entity.Id} has been removed from the arena.");
         }
     }
-    public void RespawnEntity(Entity entity)
+    private (int X, int Y) GetRandomUnoccupiedLocation()
     {
-        // if entity is dead, respawn it at a random unoccupied location on the grid with full health
-
-        var random = new Random();
         int x, y;
         do
         {
-            x = random.Next(0, _grid.Width);
-            y = random.Next(0, _grid.Height);
-        } while (_entities.Any(e => e.X == x && e.Y == y && e.Health > 0));
-        entity.X = x;
-        entity.Y = y;
-        entity.Health = 100;
-        Console.WriteLine($"Entity {entity.Id} has respawned at ({x}, {y}).");
+            x = _random.Next(0, _grid.Width);
+            y = _random.Next(0, _grid.Height);
+        } while (_grid.GetEntityAt(x, y) != null);
+
+        return (x, y);
     }
 
+    public void RespawnEntity(Entity entity)
+    {
+        var (x, y) = GetRandomUnoccupiedLocation();
+        _grid.SetEntityAt(x, y, entity);
+        entity.Health = 100;
+    }
 
 
     public void ProcessCommand(Command command)
@@ -108,23 +101,34 @@ public class Arena
         switch (command.Type)
         {
             case CommandType.Move:
-                try
                 {
-                    MoveEntity(entity, command.TargetX, command.TargetY);
+                    try
+                    {
+                        if (command is not MoveCommand moveCommand)
+                        {
+                            throw new ArgumentException("Invalid command type for move.");
+                        }
+                        var (targetX, targetY) = DirectionExtensions.GetDestinationCoords(entity.X, entity.Y, moveCommand.Direction);
+                        MoveEntity(entity, targetX, targetY);
+                    }
+                    catch (ArgumentException ex)
+                    {
+                        Console.WriteLine($"Error processing move command for entity {entity.Id}: {ex.Message}");
+                    }
+                    break;
                 }
-                catch (ArgumentException ex)
-                {
-                    Console.WriteLine($"Error processing move command for entity {entity.Id}: {ex.Message}");
-                }
-                break;
             case CommandType.Attack:
-                if (command is not AttackCommand attackCommand)
                 {
-                    throw new ArgumentException("Invalid command type for attack.");
+                    if (command is not AttackCommand attackCommand)
+                    {
+                        throw new ArgumentException("Invalid command type for attack.");
+                    }
+                    var (targetX, targetY) = DirectionExtensions.GetDestinationCoords(entity.X, entity.Y, attackCommand.Direction);
+                    AttackAction(entity, _entities.FirstOrDefault(e => e.X == targetX && e.Y == targetY));
+                    break;
                 }
-                var (targetX, targetY) = GetAttackDirection(entity, attackCommand.Direction);
-                AttackAction(entity, _entities.FirstOrDefault(e => e.X == targetX && e.Y == targetY));
-                break;
+            case CommandType.Join:
+
             default:
                 throw new ArgumentException($"Unknown command type: {command.Type}");
         }
@@ -146,31 +150,7 @@ public class Arena
         entity.X = targetX;
         entity.Y = targetY;
     }
-    public (int, int) GetAttackDirection(Entity attacker, Direction direction)
-    {
-        int targetX = attacker.X;
-        int targetY = attacker.Y;
 
-        switch (direction)
-        {
-            case Direction.Up:
-                targetY -= 1;
-                break;
-            case Direction.Down:
-                targetY += 1;
-                break;
-            case Direction.Left:
-                targetX -= 1;
-                break;
-            case Direction.Right:
-                targetX += 1;
-                break;
-            default:
-                throw new ArgumentException($"Invalid direction: {direction}");
-        }
-
-        return (targetX, targetY);
-    }
     public void AttackLocation(Entity attacker, int targetX, int targetY)
     {
         var targetEntity = _entities.FirstOrDefault(e => e.X == targetX && e.Y == targetY);
@@ -191,7 +171,7 @@ public class Arena
 
         // For simplicity, let's say each attack reduces the target's health by 10.
         target.Health -= 10;
-        
+
         if (target.Health <= 0)
         {
             target.Health = 0;
