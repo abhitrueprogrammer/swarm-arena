@@ -94,6 +94,13 @@ public class Arena
         Console.WriteLine($"Entity {entity.Id} has joined the arena at ({x}, {y}).");
     }
 
+    public void RemoveEntity(Entity entity)
+    {
+        _entities.Remove(entity);
+        _grid.Remove(entity);
+        Console.WriteLine($"Entity {entity.Id} has been removed from the arena.");
+    }
+
     public void ProcessCommand(Command command)
     {
         var entity = _entities.FirstOrDefault(e => e.Id == command.EntityId);
@@ -132,7 +139,15 @@ public class Arena
                     break;
                 }
             case CommandType.Join:
-
+                {
+                    AddEntity(entity);
+                    break;
+                }
+            case CommandType.Disconnect:
+                {
+                    RemoveEntity(entity);
+                    break;
+                }
             default:
                 throw new ArgumentException($"Unknown command type: {command.Type}");
         }
