@@ -57,11 +57,9 @@ public class Arena
         // Respawns and power-ups
         foreach (var entity in _entities.Where(e => !e.IsAlive).ToList())
         {
-
-            if (tick - entity.DiedAtTick >= 5) // respawn after 5 ticks
+            if (entity.CanRespawn(tick, 5)) // respawn after 5 ticks
             {
                 RespawnEntity(entity);
-                entity.DiedAtTick = -1; // reset death tick
             }
         }
 
@@ -126,8 +124,7 @@ public class Arena
     {
         foreach (var entity in _entities.Where(e => e.Health <= 0).ToList())
         {
-            entity.IsAlive = false;
-            entity.Deaths++;
+            entity.MarkDead(tick);
             Console.WriteLine($"Entity {entity.Id} has been removed from the arena.");
         }
     }
@@ -140,8 +137,7 @@ public class Arena
         }
 
         _grid.TryPlace(x, y, entity);
-        entity.Health = 100;
-        entity.IsAlive = true;
+        entity.Respawn();
         Console.WriteLine($"Entity {entity.Id} has respawned at ({x}, {y}).");
     }
     public void AddEntity(Entity entity)
@@ -203,14 +199,13 @@ public class Arena
 
         if (target.IsAlive)
         {
-            target.Health -= attacker.AttackPower;
+            target.TakeDamage(attacker.AttackPower);
 
         }
 
         if (target.Health <= 0)
         {
-            target.Health = 0;
-            attacker.Kills++;
+            attacker.RecordKill();
             Emit(new EntityDeathEvent(tick, target.Id, new int[] { attacker.Id }));
         }
         else
