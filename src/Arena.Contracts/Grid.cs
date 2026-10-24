@@ -38,6 +38,35 @@ public class Grid
     public Entity? GetEntityAt(int x, int y) =>
         InBounds(x, y) ? _cells[x, y] : null;
 
+    public GridSnapshot CreateSnapshot()
+    {
+        var entities = new List<EntitySnapshot>();
+
+        for (var x = 0; x < Width; x++)
+        {
+            for (var y = 0; y < Height; y++)
+            {
+                if (_cells[x, y] is not { } entity)
+                {
+                    continue;
+                }
+
+                entities.Add(new EntitySnapshot(
+                    entity.Id,
+                    entity.PlayerId,
+                    entity.X,
+                    entity.Y,
+                    entity.IsAlive,
+                    entity.Deaths,
+                    entity.Kills,
+                    entity.Health,
+                    entity.AttackPower));
+            }
+        }
+
+        return new GridSnapshot(Width, Height, entities);
+    }
+
     public bool TryPlace(int x, int y, Entity entity)
     {
         if (!IsFree(x, y))

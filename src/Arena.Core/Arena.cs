@@ -29,7 +29,7 @@ public class Arena
             .FirstOrDefault();
     }
 
-    public (Grid, List<Event>) Step(TickCommands commands)
+    public (GridSnapshot Grid, IReadOnlyList<Event> Events) Step(TickCommands commands)
     {
         tick++;
         _tickEvents.Clear();
@@ -65,7 +65,7 @@ public class Arena
 
         // After 100 ticks, put power-ups on the grid
         // Publish
-        return (_grid, _tickEvents.ToList());
+        return (_grid.CreateSnapshot(), _tickEvents.ToArray());
     }
 
     public void ProcessCommand(Command command)
