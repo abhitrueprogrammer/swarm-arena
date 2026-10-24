@@ -6,16 +6,18 @@ public class Arena
 {
 
     private readonly Grid _grid;
-    private readonly Random _random = new Random();
+    private readonly Random _random;
 
     private readonly List<Entity> _entities = new List<Entity>();
     // entities remember their positions, and the grid is a 2D array of entities. The arena is responsible for processing commands and updating the grid and entities accordingly.
     private int tick = 0;
-    public Arena()
+    private readonly List<Event> _tickEvents = new();
+
+    private void Emit(Event e) => _tickEvents.Add(e);
+    public Arena(int? seed = null)
     {
-
+        _random = seed.HasValue ? new Random(seed.Value) : new Random();
         _grid = new Grid(32, 32);
-
     }
 
     public Entity? GetWinner()
@@ -27,9 +29,10 @@ public class Arena
             .FirstOrDefault();
     }
 
-    public Grid Step(List<Command> commands)
+    public (Grid, List<Event>) Step(List<Command> commands)
     {
         tick++;
+        _tickEvents.Clear();
         // Drain
         // Happens on the server
         // Movement
@@ -57,7 +60,7 @@ public class Arena
 
         // After 100 ticks, put power-ups on the grid
         // Publish
-        return _grid;
+        return (_grid, _tickEvents.ToList());
     }
 
     public void Mark0HealthEntitiesAsDead()
@@ -91,6 +94,8 @@ public class Arena
 
         _grid.TryPlace(x, y, entity);
         _entities.Add(entity);
+
+        Emit(new EntityJoined(tick, entity.Id, entity.PlayerId, x, y));
         Console.WriteLine($"Entity {entity.Id} has joined the arena at ({x}, {y}).");
     }
 
@@ -198,7 +203,7 @@ public class Arena
         {
             target.Health = 0;
             attacker.Kills++;
-            Console.WriteLine($"Entity {attacker.Id} killed Entity {target.Id}.");
+            Emit(new EntityDeathEvent(tick, target.Id, new int[] { attacker.Id }));
         }
         else
         {

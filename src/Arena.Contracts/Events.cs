@@ -1,0 +1,80 @@
+
+
+public record Event
+{
+    public int Tick { get; init; }
+}
+
+public record EntityDeathEvent : Event
+{
+    public int VictimID { get; init; }
+    public int[]? KillerIDs { get; init; }
+
+
+    public EntityDeathEvent(int tick, int victimId, int[]? killerIds)
+    {
+        Tick = tick;
+        VictimID = victimId;
+        KillerIDs = killerIds;
+    }
+}
+
+public record MatchStarted : Event
+{
+    public string MatchId { get; init; } = string.Empty;
+    public int Seed { get; init; }
+}
+
+public record EntityJoined : Event
+{
+    public int EntityId { get; init; } 
+    public int PlayerId { get; init; } 
+    public float X { get; init; }
+    public float Y { get; init; }
+
+    public EntityJoined(int tick, int entityId, int playerId, float x, float y)
+    {
+        Tick = tick;
+        EntityId = entityId;
+        PlayerId = playerId;
+        X = x;
+        Y = y;
+    }
+}
+
+public record EntityRemoved : Event
+{
+    public string EntityId { get; init; } = string.Empty;
+}
+
+public record PowerUpPicked : Event
+{
+    public string EntityId { get; init; } = string.Empty;
+    public string Type { get; init; } = string.Empty;
+}
+
+public record Kill : Event
+{
+    public string VictimId { get; init; } = string.Empty;
+    public List<string> KillerIds { get; init; } = new();
+}
+
+public record Respawn : Event
+{
+    public string EntityId { get; init; } = string.Empty;
+    public float X { get; init; }
+    public float Y { get; init; }
+}
+
+public record PowerUpSpawned : Event
+{
+    public string Type { get; init; } = string.Empty;
+    public float X { get; init; }
+    public float Y { get; init; }
+}
+
+public record MatchEnded : Event
+{
+    public string MatchId { get; init; } = string.Empty;
+    public string Result { get; init; } = string.Empty;
+}
