@@ -44,7 +44,13 @@ public record EntityJoined : Event
 
 public record EntityRemoved : Event
 {
-    public string EntityId { get; init; } = string.Empty;
+    public int EntityId { get; init; }
+
+    public EntityRemoved(int tick, int entityId)
+    {
+        Tick = tick;
+        EntityId = entityId;
+    }
 }
 
 public record PowerUpPicked : Event

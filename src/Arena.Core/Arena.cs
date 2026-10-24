@@ -29,19 +29,24 @@ public class Arena
             .FirstOrDefault();
     }
 
-    public (Grid, List<Event>) Step(List<Command> commands)
+    public (Grid, List<Event>) Step(TickCommands commands)
     {
         tick++;
         _tickEvents.Clear();
         // Drain
         // Happens on the server
+        // Join and disconnect check first
+        foreach (var command in commands.Lifecycle)
+        {
+            ProcessCommand(command);
+        }
         // Movement
-        foreach (var command in commands.Where(c => c.Type == CommandType.Move))
+        foreach (var command in commands.Actions.Values.Where(c => c.Type == CommandType.Move))
         {
             ProcessCommand(command);
         }
         // Combat
-        foreach (var command in commands.Where(c => c.Type == CommandType.Attack))
+        foreach (var command in commands.Actions.Values.Where(c => c.Type == CommandType.Attack))
         {
             ProcessCommand(command);
         }
@@ -61,49 +66,6 @@ public class Arena
         // After 100 ticks, put power-ups on the grid
         // Publish
         return (_grid, _tickEvents.ToList());
-    }
-
-    public void Mark0HealthEntitiesAsDead()
-    {
-        foreach (var entity in _entities.Where(e => e.Health <= 0).ToList())
-        {
-            entity.IsAlive = false;
-            entity.Deaths++;
-            Console.WriteLine($"Entity {entity.Id} has been removed from the arena.");
-        }
-    }
-
-    public void RespawnEntity(Entity entity)
-    {
-        if (!_grid.TryGetRandomFreeCell(_random, out var x, out var y))
-        {
-            throw new InvalidOperationException("No free cells available for respawn.");
-        }
-
-        _grid.TryPlace(x, y, entity);
-        entity.Health = 100;
-        entity.IsAlive = true;
-        Console.WriteLine($"Entity {entity.Id} has respawned at ({x}, {y}).");
-    }
-    public void AddEntity(Entity entity)
-    {
-        if (!_grid.TryGetRandomFreeCell(_random, out var x, out var y))
-        {
-            throw new InvalidOperationException("No free cells available for respawn.");
-        }
-
-        _grid.TryPlace(x, y, entity);
-        _entities.Add(entity);
-
-        Emit(new EntityJoined(tick, entity.Id, entity.PlayerId, x, y));
-        Console.WriteLine($"Entity {entity.Id} has joined the arena at ({x}, {y}).");
-    }
-
-    public void RemoveEntity(Entity entity)
-    {
-        _entities.Remove(entity);
-        _grid.Remove(entity);
-        Console.WriteLine($"Entity {entity.Id} has been removed from the arena.");
     }
 
     public void ProcessCommand(Command command)
@@ -158,6 +120,50 @@ public class Arena
         }
 
     }
+    public void Mark0HealthEntitiesAsDead()
+    {
+        foreach (var entity in _entities.Where(e => e.Health <= 0).ToList())
+        {
+            entity.IsAlive = false;
+            entity.Deaths++;
+            Console.WriteLine($"Entity {entity.Id} has been removed from the arena.");
+        }
+    }
+
+    public void RespawnEntity(Entity entity)
+    {
+        if (!_grid.TryGetRandomFreeCell(_random, out var x, out var y))
+        {
+            throw new InvalidOperationException("No free cells available for respawn.");
+        }
+
+        _grid.TryPlace(x, y, entity);
+        entity.Health = 100;
+        entity.IsAlive = true;
+        Console.WriteLine($"Entity {entity.Id} has respawned at ({x}, {y}).");
+    }
+    public void AddEntity(Entity entity)
+    {
+        if (!_grid.TryGetRandomFreeCell(_random, out var x, out var y))
+        {
+            throw new InvalidOperationException("No free cells available for respawn.");
+        }
+
+        _grid.TryPlace(x, y, entity);
+        _entities.Add(entity);
+
+        Emit(new EntityJoined(tick, entity.Id, entity.PlayerId, x, y));
+        // Console.WriteLine($"Entity {entity.Id} has joined the arena at ({x}, {y}).");
+    }
+
+    public void RemoveEntity(Entity entity)
+    {
+        _entities.Remove(entity);
+        _grid.Remove(entity);
+        Emit(new EntityRemoved(tick, entity.Id));
+        // Console.WriteLine($"Entity {entity.Id} has been removed from the arena.");
+    }
+
     public void MoveEntity(Entity entity, int targetX, int targetY)
     {
         if (targetX < 0 || targetX >= _grid.Width || targetY < 0 || targetY >= _grid.Height)
