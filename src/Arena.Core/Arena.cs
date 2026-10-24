@@ -55,11 +55,13 @@ public class Arena
         Mark0HealthEntitiesAsDead();
 
         // Respawns and power-ups
-        if (tick % 60 == 0)
+        foreach (var entity in _entities.Where(e => !e.IsAlive).ToList())
         {
-            foreach (var entity in _entities.Where(e => e.Health <= 0))
+
+            if (tick - entity.DiedAtTick >= 5) // respawn after 5 ticks
             {
                 RespawnEntity(entity);
+                entity.DiedAtTick = -1; // reset death tick
             }
         }
 

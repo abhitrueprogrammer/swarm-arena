@@ -2,7 +2,6 @@ Here's what's still missing or not yet matching the spec, leaving Events aside.
 
 ## Missing features
 
-- **One action per tick, last wins.** `Step` processes every command it receives. Before the phases run, you need to collapse the list to the last command per `EntityId`.
 - **Simultaneous movement.** Moves are currently applied one at a time, so the outcome depends on list order. For example, A can't move into a tile B is leaving if A is processed first. The spec needs three passes: compute all intended destinations, cancel any destination targeted by two or more bots, cancel A↔B swaps, then apply the rest (see the sketch below).
 - **Per-entity respawn timer.** `tick % 60 == 0` respawns everyone at the global 60-tick mark, so a bot that died on tick 59 comes back after 1 tick. Store a `DiedAtTick` on each entity and respawn when `tick - DiedAtTick >= 60`.
 - **Power-ups.** None of this exists yet. You need to spawn one on an empty tile every 100 ticks, pick it up when a bot moves onto it, apply heal (+25, capped at 100) or damage boost (2× for 40 ticks, which needs a `BoostExpiresAtTick`), and expire the boost.

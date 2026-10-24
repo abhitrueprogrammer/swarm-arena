@@ -1,6 +1,7 @@
 namespace Arena.Contracts;
 
-public record Entity
+public record Entity 
+//TODO: isn't a RAW entity like this unsafe, without any functions to perform checks before putting in the data
 {
     public int Id { get; }
     public int X { get; internal set; }
@@ -16,6 +17,8 @@ public record Entity
     public int Health { get; set; } = 100;
 
     public int AttackPower { get; set; } = 10;
+
+    public int DiedAtTick { get; set; } = -1;
 
     public Entity(int id, int x, int y, int playerId)
     {
