@@ -11,6 +11,8 @@ public class Arena
     private readonly List<Entity> _entities = new List<Entity>();
     // entities remember their positions, and the grid is a 2D array of entities. The arena is responsible for processing commands and updating the grid and entities accordingly.
     private int tick = 0;
+
+    const int RespawnTicks = 60; // number of ticks before an entity can respawn
     private readonly List<Event> _tickEvents = new();
 
     private void Emit(Event e) => _tickEvents.Add(e);
@@ -38,17 +40,17 @@ public class Arena
         // Join and disconnect check first
         foreach (var command in commands.Lifecycle)
         {
-            ProcessCommand(command);
+            ProcessLifeCycleCommand(command);
         }
         // Movement
-        foreach (var command in commands.Actions.Values.Where(c => c.Type == CommandType.Move))
+        foreach (var command in commands.Actions.Values.OfType<MoveCommand>())
         {
-            ProcessCommand(command);
+            ProcessActionCommand(command);
         }
         // Combat
-        foreach (var command in commands.Actions.Values.Where(c => c.Type == CommandType.Attack))
+        foreach (var command in commands.Actions.Values.OfType<AttackCommand>())
         {
-            ProcessCommand(command);
+            ProcessActionCommand(command);
         }
         // Death
 
@@ -57,7 +59,7 @@ public class Arena
         // Respawns and power-ups
         foreach (var entity in _entities.Where(e => !e.IsAlive).ToList())
         {
-            if (entity.CanRespawn(tick, 5)) // respawn after 5 ticks
+            if (entity.CanRespawn(tick, RespawnTicks)) // respawn after 60 ticks
             {
                 RespawnEntity(entity);
             }
@@ -68,59 +70,62 @@ public class Arena
         return (_grid.CreateSnapshot(), _tickEvents.ToArray());
     }
 
-    public void ProcessCommand(Command command)
+    private void ProcessLifeCycleCommand(LifecycleCommand command)
+    {
+        switch (command)
+        {
+            case JoinCommand joinCommand:
+                var newEntity = new Entity(_entities.Count, 0, 0, joinCommand.PlayerId);
+                AddEntity(newEntity);
+                break;
+            case DisconnectCommand disconnectCommand:
+                var entityToRemove = _entities.FirstOrDefault(e => e.PlayerId == disconnectCommand.PlayerId);
+                if (entityToRemove != null)
+                {
+                    RemoveEntity(entityToRemove);
+                }
+                break;
+            default:
+                throw new ArgumentException($"Unknown lifecycle command type: {command.GetType().Name}");
+        }
+    }
+    private void ProcessActionCommand(ActionCommand command)
     {
         var entity = _entities.FirstOrDefault(e => e.Id == command.EntityId);
         if (entity == null)
         {
             throw new ArgumentException($"Entity {command.EntityId} does not exist.");
         }
+        var (targetX, targetY) = DirectionExtensions.GetDestinationCoords(entity.X, entity.Y, command.Direction);
 
-        switch (command.Type)
+
+        switch (command)
         {
-            case CommandType.Move:
+            case MoveCommand moveCommand:
                 {
                     try
                     {
-                        if (command is not MoveCommand moveCommand)
-                        {
-                            throw new ArgumentException("Invalid command type for move.");
-                        }
-                        var (targetX, targetY) = DirectionExtensions.GetDestinationCoords(entity.X, entity.Y, moveCommand.Direction);
                         MoveEntity(entity, targetX, targetY);
                     }
                     catch (ArgumentException ex)
                     {
+                        // Maybe return an error instead of ignoring since moves cancel events are added in move entity
                         Console.WriteLine($"Error processing move command for entity {entity.Id}: {ex.Message}");
                     }
                     break;
                 }
-            case CommandType.Attack:
+            case AttackCommand attackCommand:
                 {
-                    if (command is not AttackCommand attackCommand)
-                    {
-                        throw new ArgumentException("Invalid command type for attack.");
-                    }
-                    var (targetX, targetY) = DirectionExtensions.GetDestinationCoords(entity.X, entity.Y, attackCommand.Direction);
+
                     AttackAction(entity, _entities.FirstOrDefault(e => e.X == targetX && e.Y == targetY));
                     break;
                 }
-            case CommandType.Join:
-                {
-                    AddEntity(entity);
-                    break;
-                }
-            case CommandType.Disconnect:
-                {
-                    RemoveEntity(entity);
-                    break;
-                }
             default:
-                throw new ArgumentException($"Unknown command type: {command.Type}");
+                throw new ArgumentException($"Unknown command type: {command.GetType().Name}");
         }
 
     }
-    public void Mark0HealthEntitiesAsDead()
+    private void Mark0HealthEntitiesAsDead()
     {
         foreach (var entity in _entities.Where(e => e.Health <= 0).ToList())
         {
@@ -129,7 +134,7 @@ public class Arena
         }
     }
 
-    public void RespawnEntity(Entity entity)
+    private void RespawnEntity(Entity entity)
     {
         if (!_grid.TryGetRandomFreeCell(_random, out var x, out var y))
         {
@@ -140,7 +145,7 @@ public class Arena
         entity.Respawn();
         Console.WriteLine($"Entity {entity.Id} has respawned at ({x}, {y}).");
     }
-    public void AddEntity(Entity entity)
+    private void AddEntity(Entity entity)
     {
         if (!_grid.TryGetRandomFreeCell(_random, out var x, out var y))
         {
@@ -154,7 +159,7 @@ public class Arena
         // Console.WriteLine($"Entity {entity.Id} has joined the arena at ({x}, {y}).");
     }
 
-    public void RemoveEntity(Entity entity)
+    private void RemoveEntity(Entity entity)
     {
         _entities.Remove(entity);
         _grid.Remove(entity);
@@ -162,7 +167,7 @@ public class Arena
         // Console.WriteLine($"Entity {entity.Id} has been removed from the arena.");
     }
 
-    public void MoveEntity(Entity entity, int targetX, int targetY)
+    private void MoveEntity(Entity entity, int targetX, int targetY)
     {
         if (targetX < 0 || targetX >= _grid.Width || targetY < 0 || targetY >= _grid.Height)
         {
@@ -179,18 +184,7 @@ public class Arena
         _grid.TryPlace(targetX, targetY, entity);
     }
 
-    public void AttackLocation(Entity attacker, int targetX, int targetY)
-    {
-        var targetEntity = _entities.FirstOrDefault(e => e.X == targetX && e.Y == targetY);
-        if (targetEntity == null)
-        {
-            Console.WriteLine($"No entity found at position ({targetX}, {targetY}) to attack, attacking empty space.");
-        }
-
-        AttackAction(attacker, targetEntity);
-    }
-
-    public void AttackAction(Entity attacker, Entity? target)
+    private void AttackAction(Entity attacker, Entity? target)
     {
         if (attacker == null || target == null)
         {

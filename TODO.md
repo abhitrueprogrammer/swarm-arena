@@ -1,54 +1,31 @@
-Here's what's still missing or not yet matching the spec, leaving Events aside.
+# TODO
 
-## Missing features
+## Phase 1: Simulation core
 
-- **Simultaneous movement.** Moves are currently applied one at a time, so the outcome depends on list order. For example, A can't move into a tile B is leaving if A is processed first. The spec needs three passes: compute all intended destinations, cancel any destination targeted by two or more bots, cancel A↔B swaps, then apply the rest (see the sketch below).
-- **Power-ups.** None of this exists yet. You need to spawn one on an empty tile every 100 ticks, pick it up when a bot moves onto it, apply heal (+25, capped at 100) or damage boost (2× for 40 ticks, which needs a `BoostExpiresAtTick`), and expire the boost.
-- **Match lifecycle.** You need to end the match at 6,000 ticks, determine the winner (your `GetWinner` already has the right tiebreak), and reset kills, deaths, and positions for a new match.
 
-## Bugs against the rules
+### Simulation behavior
 
-- **Deaths are counted every tick.** `Mark0HealthEntitiesAsDead` matches every entity with 0 HP, including ones already dead, so `Deaths++` runs each tick until respawn. Filter with `e.IsAlive && e.Health <= 0`.
-- **Dead bots stay on the grid.** They still block movement and can still be attacked. Remove them from the grid when they die. Also make sure `RespawnEntity` doesn't leave a stale cell behind.
-- **Dead bots can act.** Skip move and attack commands from entities where `!IsAlive`.
-- **Attacking empty space crashes `Step`.** `AttackAction` throws on a null target, and the attack case doesn't catch it. Attacking an empty tile or an out-of-bounds tile should just do nothing.
-- **Kill credit can go to the wrong attacker.** An attack on a target that's already at 0 HP still subtracts health and counts as a kill. It's probably fine within the same tick, since that matches the rule that each attacker on the final blow gets credit. However, it relies on `IsAlive` only flipping later, so it's fragile. It's cleaner to collect damage per target during combat, then decide deaths and credit in the Deaths phase.
-- **Damage amount isn't verified.** Check that `AttackPower` is 25, and that it doubles while a damage boost is active.
-- **`Join` can't work.** `ProcessCommand` looks up the entity in `_entities` first and throws if it isn't found, so `Join` can never add a new bot. `Step` also doesn't process Join or Disconnect at all. Handle these before movement, or through a separate path.
+- **Simultaneous movement.** Resolve all move intents together. Block conflicting destinations, swaps, and moves into entities that do not successfully move. Preserve the rule that the last action for an entity wins.
 
-## Tests (the definition of done)
+- **Dead entity handling.** Dead entities must not occupy grid cells or process movement and attack commands.
+- **Safe attacks.** Attacking an empty or out-of-bounds tile should be a no-op rather than throwing.
+- **Simultaneous combat.** Resolve all attacks against post-movement positions before applying deaths. Support mutual attacks and multiple attackers receiving final-blow credit.
+- **Combat values.** Set the base attack damage to the specified 25 and apply any future damage modifiers through entity behavior rather than direct mutation.
+<!-- - **Power-ups.** Spawn a power-up on an empty tile every 100 ticks, pick it up when an entity moves onto it, implement capped healing, and implement a 40-tick damage boost with expiration. -->
+- **Lifecycle commands.** Lifecycle commands are processed in their own phase, but joining a new entity is not yet supported because `ProcessCommand` requires the entity to already be registered. Add a proper join path, reject duplicate joins, and make disconnect idempotent and safe for dead or absent entities.
+- **Match lifecycle.** End matches after 6,000 ticks, publish the winner using the kills/deaths/ID tiebreak, and reset or create the next match.
 
-The plan requires a passing test for each rule. The minimum set covers:
+### Tests
 
-- two bots targeting the same tile, where neither moves
-- a swap that gets blocked
-- a chain move, where A moves into B's old tile while B moves away
-- mutual attacks, where both bots take damage
-- a double kill credit
-- respawn happening exactly 60 ticks after death
-- power-up spawning every 100 ticks
-- heal being capped at 100
-- boost expiring after 40 ticks
-- last command winning
-- a deterministic result for a given seed
+Add discoverable unit tests covering:
 
-Here's a sketch of the simultaneous movement pass:
+- simultaneous movement conflicts, swaps, chains, and last-command-wins behavior
+- mutual attacks and multiple attackers receiving kill credit
+- dead entities not acting or occupying cells
+- safe attacks against empty and out-of-bounds tiles
+- respawn exactly 60 ticks after each entity dies
+- power-up spawning, capped healing, and boost expiration
+- match completion and winner tiebreaking
+- deterministic results for the same seed and commands
 
-```csharp
-var intents = moves
-    .Select(m => (Entity: Get(m.EntityId), Dest: DirectionExtensions.GetDestinationCoords(...)))
-    .Where(i => i.Entity.IsAlive && InBounds(i.Dest))
-    .ToList();
-
-var contested = intents.GroupBy(i => i.Dest).Where(g => g.Count() > 1)
-                       .SelectMany(g => g).Select(i => i.Entity).ToHashSet();
-
-var swaps = intents.Where(a => intents.Any(b => b.Entity != a.Entity
-                       && b.Dest == (a.Entity.X, a.Entity.Y)
-                       && a.Dest == (b.Entity.X, b.Entity.Y)))
-                   .Select(i => i.Entity).ToHashSet();
-
-// apply remaining moves; a destination is free if it's empty, or its occupant is also moving away successfully
-```
-
-The last comment hides one subtlety: bots stuck behind a blocked bot. If B can't move, A can't move into B's tile either, so resolve this iteratively until nothing changes.
+## break arena into differnt file

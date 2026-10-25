@@ -1,54 +1,49 @@
 namespace Arena.Contracts;
 
-public enum CommandType
-{
-    Move,
-    Attack,
-    Join,
-    Disconnect
-}
-public class Command
+// ----- Actions: something an existing entity does -----
+
+public abstract class ActionCommand
 {
     public int EntityId { get; }
-    public CommandType Type { get; }
+    public Direction Direction { get; }
 
-    public Command(int entityId, CommandType type)
+    protected ActionCommand(int entityId, Direction direction)
     {
         EntityId = entityId;
-        Type = type;
-    }
-}
-
-public class AttackCommand : Command
-{
-    public Direction Direction { get; }
-    public AttackCommand(int entityId, Direction direction)
-        : base(entityId, CommandType.Attack)
-    {
         Direction = direction;
     }
 }
-public class MoveCommand : Command
+
+public sealed class MoveCommand : ActionCommand
 {
-    public Direction Direction { get; }
     public MoveCommand(int entityId, Direction direction)
-        : base(entityId, CommandType.Move)
+        : base(entityId, direction) { }
+}
+
+public sealed class AttackCommand : ActionCommand
+{
+    public AttackCommand(int entityId, Direction direction)
+        : base(entityId, direction) { }
+}
+
+// ----- Lifecycle: a player entering or leaving -----
+
+public abstract class LifecycleCommand
+{
+    public int PlayerId { get; }
+
+    protected LifecycleCommand(int playerId)
     {
-        Direction = direction;
+        PlayerId = playerId;
     }
 }
 
-public class JoinCommand : Command
+public sealed class JoinCommand : LifecycleCommand
 {
-    public JoinCommand(int entityId)
-        : base(entityId, CommandType.Join)
-    {
-    }
+    public JoinCommand(int playerId) : base(playerId) { }
 }
-public class DisconnectCommand : Command
+
+public sealed class DisconnectCommand : LifecycleCommand
 {
-    public DisconnectCommand(int entityId)
-        : base(entityId, CommandType.Disconnect)
-    {
-    }
+    public DisconnectCommand(int playerId) : base(playerId) { }
 }
