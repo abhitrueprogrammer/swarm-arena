@@ -42,8 +42,21 @@ public class Arena
         {
             ProcessLifeCycleCommand(command);
         }
+        
+        var validMovementCommands = new List<MoveCommand>();
+
+        // can put a recursive/tree check later to make sure that swaps, rotations and chain movements are allowed
+
+        foreach(var command in commands.Actions.Values.OfType<MoveCommand>().ToList())
+        {
+            if (IsValidMovementCommand(command))
+            {
+                validMovementCommands.Add(command);
+            }
+         
+        }
         // Movement
-        foreach (var command in commands.Actions.Values.OfType<MoveCommand>())
+        foreach (var command in validMovementCommands)
         {
             ProcessActionCommand(command);
         }
@@ -68,6 +81,37 @@ public class Arena
         // After 100 ticks, put power-ups on the grid
         // Publish
         return (_grid.CreateSnapshot(), _tickEvents.ToArray());
+    }
+
+    private bool IsValidMovementCommand(MoveCommand command)
+    {
+        var entity = _entities.FirstOrDefault(e => e.Id == command.EntityId);
+        if (entity == null)
+        {
+            Emit(new ActionCancelled(tick, command.EntityId, nameof(MoveCommand), "Entity does not exist."));
+            return false;
+        }
+        if (!entity.IsAlive)
+        {
+            Emit(new ActionCancelled(tick, command.EntityId, nameof(MoveCommand), "Entity is dead."));
+            return false;
+        }
+
+        var (targetX, targetY) = DirectionExtensions.GetDestinationCoords(entity.X, entity.Y, command.Direction);
+        if (targetX < 0 || targetX >= _grid.Width || targetY < 0 || targetY >= _grid.Height)
+        {
+            Emit(new ActionCancelled(tick, entity.Id, nameof(MoveCommand), $"Target position ({targetX}, {targetY}) is out of bounds."));
+            return false;
+        }
+
+        var targetEntity = _entities.FirstOrDefault(e => e.X == targetX && e.Y == targetY);
+        if (targetEntity != null)
+        {
+            Emit(new ActionCancelled(tick, entity.Id, nameof(MoveCommand), $"Target position ({targetX}, {targetY}) is already occupied by entity {targetEntity.Id}."));
+            return false;
+        }
+
+        return true;
     }
 
     private void ProcessLifeCycleCommand(LifecycleCommand command)
