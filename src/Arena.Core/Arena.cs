@@ -75,6 +75,10 @@ public class Arena
         switch (command)
         {
             case JoinCommand joinCommand:
+                if (_entities.Any(e => e.PlayerId == joinCommand.PlayerId))
+                {
+                    Console.WriteLine($"Player {joinCommand.PlayerId} is already in the arena.");
+                }
                 var newEntity = new Entity(_entities.Count, 0, 0, joinCommand.PlayerId);
                 AddEntity(newEntity);
                 break;
@@ -129,8 +133,8 @@ public class Arena
     {
         foreach (var entity in _entities.Where(e => e.Health <= 0).ToList())
         {
+            _grid.Remove(entity);
             entity.MarkDead(tick);
-            Console.WriteLine($"Entity {entity.Id} has been removed from the arena.");
         }
     }
 
@@ -161,8 +165,15 @@ public class Arena
 
     private void RemoveEntity(Entity entity)
     {
+        // Remove idempotent, cz it can happen player is already disconnected or entity is already dead
+        if (_entities.Contains(entity))
+        {
         _entities.Remove(entity);
-        _grid.Remove(entity);
+        }
+        if (_grid.Contains(entity))
+        {
+            _grid.Remove(entity);
+        }
         Emit(new EntityRemoved(tick, entity.Id));
         // Console.WriteLine($"Entity {entity.Id} has been removed from the arena.");
     }

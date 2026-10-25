@@ -79,6 +79,7 @@ public class Grid
         return true;
     }
 
+    public bool Contains(Entity entity) => _cells[entity.X, entity.Y] == entity;
     public void Remove(Entity entity)
     {
         if (GetEntityAt(entity.X, entity.Y) != entity)

@@ -1,8 +1,10 @@
 namespace Arena.Contracts;
 
-// ----- Actions: something an existing entity does -----
-
-public abstract class ActionCommand
+public abstract class Command
+{
+  
+}
+public abstract class ActionCommand : Command
 {
     public int EntityId { get; }
     public Direction Direction { get; }
@@ -28,7 +30,7 @@ public sealed class AttackCommand : ActionCommand
 
 // ----- Lifecycle: a player entering or leaving -----
 
-public abstract class LifecycleCommand
+public abstract class LifecycleCommand : Command
 {
     public int PlayerId { get; }
 
