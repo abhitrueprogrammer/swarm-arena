@@ -96,9 +96,16 @@ public class Arena
     private void ProcessActionCommand(ActionCommand command)
     {
         var entity = _entities.FirstOrDefault(e => e.Id == command.EntityId);
+        // Cancel instead of throwing, so one stale command doesn't abort the whole tick
         if (entity == null)
         {
-            throw new ArgumentException($"Entity {command.EntityId} does not exist.");
+            Emit(new ActionCancelled(tick, command.EntityId, command.GetType().Name, "Entity does not exist."));
+            return;
+        }
+        if (!entity.IsAlive)
+        {
+            Emit(new ActionCancelled(tick, command.EntityId, command.GetType().Name, "Entity is dead."));
+            return;
         }
         var (targetX, targetY) = DirectionExtensions.GetDestinationCoords(entity.X, entity.Y, command.Direction);
 
@@ -113,15 +120,27 @@ public class Arena
                     }
                     catch (ArgumentException ex)
                     {
-                        // Maybe return an error instead of ignoring since moves cancel events are added in move entity
-                        Console.WriteLine($"Error processing move command for entity {entity.Id}: {ex.Message}");
+                        Emit(new ActionCancelled(tick, entity.Id, nameof(MoveCommand), ex.Message));
                     }
                     break;
                 }
             case AttackCommand attackCommand:
                 {
 
-                    AttackAction(entity, _entities.FirstOrDefault(e => e.X == targetX && e.Y == targetY));
+                    try
+                    {
+                        var targetEntity = _grid.GetEntityAt(targetX, targetY);
+                        if (targetEntity == null)
+                        {
+                            Emit(new ActionCancelled(tick, entity.Id, nameof(AttackCommand), "No target entity at the specified direction."));
+                            return;
+                        }
+                        AttackAction(entity, targetEntity);
+                    }
+                    catch (ArgumentException ex)
+                    {
+                        throw new ArgumentException($"Error processing attack command for entity {entity.Id}: {ex.Message}", ex);
+                    }
                     break;
                 }
             default:
