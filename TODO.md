@@ -10,10 +10,8 @@ Done when every rule in the README has a passing test. `Arena.Step(commands) →
 
 ### Simulation behavior
 
-- **Simultaneous movement.** Resolve all move intents together against pre-move positions. If two or more entities target the same tile, none move. Block swaps. Block moves into entities that do not move successfully (decide whether chains into vacated tiles are allowed and write it down). Last action for an entity wins (already handled by `TickCommands.Collapse`).
 - **Simultaneous combat.** Apply all attacks against post-movement positions before any death is decided. Emit one death event per victim listing every attacker that landed a hit that tick, instead of one event per attacker. Credit each of those attackers with a kill.
 - **Deaths phase owns death events.** Combat currently emits `EntityDeathEvent` and records kills; move that into the deaths phase so events come out in phase order.
-- **Respawns.** Emit a `Respawn` event with the new position (currently only `Console.WriteLine`). Confirm respawn lands exactly 60 ticks after death.
 - **Power-ups.** Not started. Add a power-up type (heal, damage boost) and track power-up tiles on the grid separately from entities. Every 100 ticks spawn one on an empty tile and emit `PowerUpSpawned`. An entity picks it up by moving onto it and `PowerUpPicked` is emitted. Heal restores 25 HP, capped at 100. Damage boost doubles damage for 40 ticks, then expires.
 - **Match lifecycle.** Emit `MatchStarted(MatchId, Seed)` at the start. End after 6,000 ticks, pick the winner with `GetWinner` (kills, then fewest deaths, then ID), emit `MatchEnded`, and reset for the next match.
 - **Snapshot contents.** Add the tick number and power-ups to `GridSnapshot`.

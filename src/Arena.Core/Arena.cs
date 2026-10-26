@@ -228,7 +228,7 @@ public class Arena
 
         _grid.TryPlace(x, y, entity);
         entity.Respawn();
-        Console.WriteLine($"Entity {entity.Id} has respawned at ({x}, {y}).");
+        Emit(new EntityRespawned(tick, entity.Id, x, y));
     }
     private void AddEntity(Entity entity)
     {

@@ -99,3 +99,18 @@ public record MatchEnded : Event
     public string MatchId { get; init; } = string.Empty;
     public string Result { get; init; } = string.Empty;
 }
+
+public record EntityRespawned : Event
+{
+    public int EntityId { get; init; }
+    public float X { get; init; }
+    public float Y { get; init; }
+
+    public EntityRespawned(int tick, int entityId, float x, float y)
+    {
+        Tick = tick;
+        EntityId = entityId;
+        X = x;
+        Y = y;
+    }
+}
