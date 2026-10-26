@@ -42,22 +42,29 @@ public class Arena
         {
             ProcessLifeCycleCommand(command);
         }
-        
+
         var validMovementCommands = new List<MoveCommand>();
 
         // can put a recursive/tree check later to make sure that swaps, rotations and chain movements are allowed
 
-        foreach(var command in commands.Actions.Values.OfType<MoveCommand>().ToList())
+        foreach (var command in commands.Actions.Values.OfType<MoveCommand>().ToList())
         {
             if (IsValidMovementCommand(command))
             {
                 validMovementCommands.Add(command);
             }
-         
         }
+        HashSet<MoveCommand> contested = FindContestedTiles(validMovementCommands);
+
         // Movement
+
         foreach (var command in validMovementCommands)
         {
+            if (contested.Contains(command))
+            {
+                Emit(new ActionCancelled(tick, command.EntityId, nameof(MoveCommand), "Movement contested by another entity."));
+                continue;
+            }
             ProcessActionCommand(command);
         }
         // Combat
@@ -81,6 +88,16 @@ public class Arena
         // After 100 ticks, put power-ups on the grid
         // Publish
         return (_grid.CreateSnapshot(), _tickEvents.ToArray());
+    }
+
+    private HashSet<MoveCommand> FindContestedTiles(List<MoveCommand> validMovementCommands)
+    {
+        return validMovementCommands.GroupBy(m =>
+        {
+            var e = _entities.First(e => e.Id == m.EntityId);
+            return DirectionExtensions.GetDestinationCoords(e.X, e.Y, m.Direction);
+        })
+                .Where(g => g.Count() > 1).SelectMany(g => g).ToHashSet();
     }
 
     private bool IsValidMovementCommand(MoveCommand command)
@@ -233,7 +250,7 @@ public class Arena
         // Remove idempotent, cz it can happen player is already disconnected or entity is already dead
         if (_entities.Contains(entity))
         {
-        _entities.Remove(entity);
+            _entities.Remove(entity);
         }
         if (_grid.Contains(entity))
         {
@@ -245,19 +262,13 @@ public class Arena
 
     private void MoveEntity(Entity entity, int targetX, int targetY)
     {
-        if (targetX < 0 || targetX >= _grid.Width || targetY < 0 || targetY >= _grid.Height)
-        {
-            throw new ArgumentException($"Target position ({targetX}, {targetY}) is out of bounds.");
-        }
-
-        var targetEntity = _entities.FirstOrDefault(e => e.X == targetX && e.Y == targetY);
-        if (targetEntity != null)
-        {
-            throw new ArgumentException($"Target position ({targetX}, {targetY}) is already occupied by entity {targetEntity.Id}.");
-        }
 
         // maybe use the direction one to avoid moving unnecessarily
-        _grid.TryMove(targetX, targetY, entity);
+        if (!_grid.TryMove(targetX, targetY, entity))
+        {
+            throw new ArgumentException($"Failed to move entity {entity.Id} to ({targetX}, {targetY}). The target cell may be occupied or out of bounds.");
+        }
+
     }
 
     private void AttackAction(Entity attacker, Entity? target)

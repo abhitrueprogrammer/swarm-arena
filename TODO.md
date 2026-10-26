@@ -6,7 +6,6 @@ Done when every rule in the README has a passing test. `Arena.Step(commands) →
 
 ### Bugs in current code
 
-
 - **Entity IDs can collide.** New IDs are `_entities.Count`, which repeats after a disconnect. Use a monotonic counter.
 
 ### Simulation behavior
