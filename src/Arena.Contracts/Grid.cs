@@ -90,7 +90,7 @@ public class Grid
         MarkFree(ToIndex(entity.X, entity.Y));
     }
 
-    public bool TryMove(Entity entity, int x, int y)
+    public bool TryMove(int x, int y, Entity entity)
     {
         if (!IsFree(x, y))
             return false;
@@ -103,7 +103,7 @@ public class Grid
     public bool TryMove(Entity entity, Direction direction)
     {
         var (x, y) = DirectionExtensions.GetDestinationCoords(entity.X, entity.Y, direction);
-        return TryMove(entity, x, y);
+        return TryMove(x, y, entity);
     }
 
     public bool TryGetRandomFreeCell(Random rng, out int x, out int y)

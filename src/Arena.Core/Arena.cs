@@ -104,10 +104,9 @@ public class Arena
             return false;
         }
 
-        var targetEntity = _entities.FirstOrDefault(e => e.X == targetX && e.Y == targetY);
-        if (targetEntity != null)
+        if (_grid.IsFree(targetX, targetY) == false)
         {
-            Emit(new ActionCancelled(tick, entity.Id, nameof(MoveCommand), $"Target position ({targetX}, {targetY}) is already occupied by entity {targetEntity.Id}."));
+            Emit(new ActionCancelled(tick, entity.Id, nameof(MoveCommand), $"Target position ({targetX}, {targetY}) is already occupied."));
             return false;
         }
 
@@ -122,6 +121,7 @@ public class Arena
                 if (_entities.Any(e => e.PlayerId == joinCommand.PlayerId))
                 {
                     Console.WriteLine($"Player {joinCommand.PlayerId} is already in the arena.");
+                    return;
                 }
                 var newEntity = new Entity(_entities.Count, 0, 0, joinCommand.PlayerId);
                 AddEntity(newEntity);
@@ -205,7 +205,8 @@ public class Arena
     {
         if (!_grid.TryGetRandomFreeCell(_random, out var x, out var y))
         {
-            throw new InvalidOperationException("No free cells available for respawn.");
+            Emit(new ActionCancelled(tick, entity.Id, "Respawn", "No free cells available for respawn."));
+            return;
         }
 
         _grid.TryPlace(x, y, entity);
@@ -216,7 +217,8 @@ public class Arena
     {
         if (!_grid.TryGetRandomFreeCell(_random, out var x, out var y))
         {
-            throw new InvalidOperationException("No free cells available for respawn.");
+            Emit(new ActionCancelled(tick, entity.Id, "Join", "No free cells available for joining."));
+            return;
         }
 
         _grid.TryPlace(x, y, entity);
@@ -254,15 +256,16 @@ public class Arena
             throw new ArgumentException($"Target position ({targetX}, {targetY}) is already occupied by entity {targetEntity.Id}.");
         }
 
-
-        _grid.TryPlace(targetX, targetY, entity);
+        // maybe use the direction one to avoid moving unnecessarily
+        _grid.TryMove(targetX, targetY, entity);
     }
 
     private void AttackAction(Entity attacker, Entity? target)
     {
         if (attacker == null || target == null)
         {
-            throw new ArgumentException("Attacker or target entity is null.");
+            Emit(new ActionCancelled(tick, attacker?.Id ?? -1, "Attack", "Attacker or target entity is null."));
+            return;
         }
 
         if (target.IsAlive)
