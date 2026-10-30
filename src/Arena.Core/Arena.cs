@@ -8,6 +8,8 @@ public class Arena
     private readonly Grid _grid;
     private readonly Random _random;
 
+    private int _nextEntityId;
+
     private readonly List<Entity> _entities = new List<Entity>();
     // entities remember their positions, and the grid is a 2D array of entities. The arena is responsible for processing commands and updating the grid and entities accordingly.
     private int tick = 0;
@@ -35,59 +37,80 @@ public class Arena
     {
         tick++;
         _tickEvents.Clear();
-        // Drain
-        // Happens on the server
-        // Join and disconnect check first
-        foreach (var command in commands.Lifecycle)
+
+        // check if match ended. If yes, emit Winner event and cleanup
+        if (tick == 6000)
         {
-            ProcessLifeCycleCommand(command);
-        }
-
-        var validMovementCommands = new List<MoveCommand>();
-
-        // can put a recursive/tree check later to make sure that swaps, rotations and chain movements are allowed
-
-        foreach (var command in commands.Actions.Values.OfType<MoveCommand>().ToList())
-        {
-            if (IsValidMovementCommand(command))
+            var winner = GetWinner();
+            if (winner != null)
             {
-                validMovementCommands.Add(command);
+                Emit(new WinnerDeclared(tick, winner.Id));
             }
+            _grid.Reset();
+
         }
-        HashSet<MoveCommand> contested = FindContestedTiles(validMovementCommands);
-
-        // Movement
-
-        foreach (var command in validMovementCommands)
+        else
         {
-            if (contested.Contains(command))
+
+            // Drain
+            // Happens on the server
+            // Join and disconnect check first
+            foreach (var command in commands.Lifecycle)
             {
-                Emit(new ActionCancelled(tick, command.EntityId, nameof(MoveCommand), "Movement contested by another entity."));
-                continue;
+                ProcessLifeCycleCommand(command);
             }
-            ProcessActionCommand(command);
-        }
-        // Combat
-        foreach (var command in commands.Actions.Values.OfType<AttackCommand>())
-        {
-            ProcessActionCommand(command);
-        }
-        // Death
 
-        Mark0HealthEntitiesAsDead();
+            var validMovementCommands = new List<MoveCommand>();
 
-        // Respawns and power-ups
-        foreach (var entity in _entities.Where(e => !e.IsAlive).ToList())
-        {
-            if (entity.CanRespawn(tick, RespawnTicks)) // respawn after 60 ticks
+            // can put a recursive/tree check later to make sure that swaps, rotations and chain movements are allowed
+
+            foreach (var command in commands.Actions.Values.OfType<MoveCommand>().ToList())
             {
-                RespawnEntity(entity);
+                if (IsValidMovementCommand(command))
+                {
+                    validMovementCommands.Add(command);
+                }
+            }
+            HashSet<MoveCommand> contested = FindContestedTiles(validMovementCommands);
+
+            // Movement
+
+            foreach (var command in validMovementCommands)
+            {
+                if (contested.Contains(command))
+                {
+                    Emit(new ActionCancelled(tick, command.EntityId, nameof(MoveCommand), "Movement contested by another entity."));
+                    continue;
+                }
+                ProcessActionCommand(command);
+            }
+            // Combat
+            foreach (var command in commands.Actions.Values.OfType<AttackCommand>())
+            {
+                ProcessActionCommand(command);
+            }
+            // Death
+
+            Mark0HealthEntitiesAsDead();
+
+            // Respawns and power-ups
+            foreach (var entity in _entities.Where(e => !e.IsAlive).ToList())
+            {
+                if (entity.CanRespawn(tick, RespawnTicks)) // respawn after 60 ticks
+                {
+                    RespawnEntity(entity);
+                }
             }
         }
 
         // After 100 ticks, put power-ups on the grid
         // Publish
         return (_grid.CreateSnapshot(), _tickEvents.ToArray());
+    }
+
+    private int getNextEntityID()
+    {
+        return _nextEntityId++;
     }
 
     private HashSet<MoveCommand> FindContestedTiles(List<MoveCommand> validMovementCommands)
@@ -140,7 +163,7 @@ public class Arena
                     Console.WriteLine($"Player {joinCommand.PlayerId} is already in the arena.");
                     return;
                 }
-                var newEntity = new Entity(_entities.Count, 0, 0, joinCommand.PlayerId);
+                var newEntity = new Entity(getNextEntityID(), 0, 0, joinCommand.PlayerId);
                 AddEntity(newEntity);
                 break;
             case DisconnectCommand disconnectCommand:

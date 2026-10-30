@@ -138,4 +138,11 @@ public class Grid
         _freePos[i] = _free.Count;
         _free.Add(i);
     }
+
+    public void Reset()
+    {
+        Array.Clear(_cells, 0, _cells.Length);
+        _free.Clear();
+        Array.Clear(_freePos, 0, _freePos.Length);
+    }
 }

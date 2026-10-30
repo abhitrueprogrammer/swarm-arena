@@ -114,3 +114,15 @@ public record EntityRespawned : Event
         Y = y;
     }
 }
+
+public record WinnerDeclared: Event
+{
+    public int EntityId { get; init; }
+
+    public WinnerDeclared(int tick, int entityId)
+    {
+        Tick = tick;
+        EntityId = entityId;
+    }
+
+}
