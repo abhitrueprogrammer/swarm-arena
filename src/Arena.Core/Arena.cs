@@ -20,8 +20,11 @@ public class Arena
     private void Emit(Event e) => _tickEvents.Add(e);
     public Arena(int? seed = null)
     {
-        _random = seed.HasValue ? new Random(seed.Value) : new Random();
+
+        var seedValue = seed ?? new Random().Next();
+        _random = new Random(seedValue);
         _grid = new Grid(32, 32);
+        Emit(new MatchStarted(seedValue));
     }
 
     public Entity? GetWinner()
@@ -248,6 +251,16 @@ public class Arena
         {
             _grid.Remove(entity);
             entity.MarkDead(tick);
+            List<int> attackerID = new List<int>();
+            foreach (EntityHitEvent entityHitEvent in _tickEvents)
+            {
+                if (entityHitEvent.VictimId == entity.Id)
+                {
+                    attackerID.Add(entityHitEvent.AttackerId);
+                }
+            }
+            Emit(new EntityDeathEvent(tick, entity.Id, attackerID.ToArray()));
+
         }
     }
 
@@ -321,12 +334,12 @@ public class Arena
         if (target.Health <= 0)
         {
             attacker.RecordKill();
-            Emit(new EntityDeathEvent(tick, target.Id, new int[] { attacker.Id }));
         }
         else
         {
             Console.WriteLine($"Entity {attacker.Id} attacked Entity {target.Id}. Target's health is now {target.Health}.");
         }
+        Emit(new EntityHitEvent(tick, attacker.Id, target.Id, attacker.AttackPower));
 
     }
 

@@ -23,6 +23,11 @@ public record MatchStarted : Event
 {
     public string MatchId { get; init; } = string.Empty;
     public int Seed { get; init; }
+
+    public MatchStarted(int seed)
+    {
+        Seed = seed;
+    }
 }
 
 public record EntityJoined : Event
@@ -125,4 +130,18 @@ public record WinnerDeclared: Event
         EntityId = entityId;
     }
 
+}
+public record EntityHitEvent : Event
+{
+    public int AttackerId { get; init; }
+    public int VictimId { get; init; }
+    public int Damage { get; init; }
+
+    public EntityHitEvent(int tick, int attackerId, int victimId, int damage)
+    {
+        Tick = tick;
+        AttackerId = attackerId;
+        VictimId = victimId;
+        Damage = damage;
+    }
 }
