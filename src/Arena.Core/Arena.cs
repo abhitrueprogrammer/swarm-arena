@@ -46,7 +46,7 @@ public class Arena
             {
                 Emit(new WinnerDeclared(tick, winner.Id));
             }
-            _grid.Reset();
+            ResetBoard(); //btw this is why functions matter, I don't care here how the board is reset, it is reset that info is enough for me
 
         }
         else
@@ -108,6 +108,16 @@ public class Arena
         return (_grid.CreateSnapshot(), _tickEvents.ToArray());
     }
 
+    public void ResetBoard()
+    {
+
+        _grid.Reset();
+        foreach (var entity in _entities)
+        {
+            entity.ResetEntityStats();
+        }
+
+    }
     private int getNextEntityID()
     {
         return _nextEntityId++;

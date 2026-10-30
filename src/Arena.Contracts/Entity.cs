@@ -105,4 +105,13 @@ public class Entity
 
         Kills++;
     }
+
+    public void ResetEntityStats()
+    {
+        Health = 100;
+        IsAlive = true;
+        DiedAtTick = -1;
+        Deaths = 0;
+        Kills = 0;
+    }
 }
