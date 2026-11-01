@@ -92,7 +92,7 @@ public class Grid
             return false;
 
         Remove(entity);
-        TryPlace(x,y, entity);   // always succeeds: target was checked above
+        TryPlace(x, y, entity);   // always succeeds: target was checked above
         return true;
     }
 
@@ -146,8 +146,7 @@ public class Grid
     public void Reset()
     {
         Array.Clear(_cells, 0, _cells.Length);
-
-
+        _free.Clear();
         // reset free cells
         MarkAllFree(0, 0);
     }
