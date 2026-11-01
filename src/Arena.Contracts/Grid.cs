@@ -142,8 +142,12 @@ public class Grid
     public void Reset()
     {
         Array.Clear(_cells, 0, _cells.Length);
-        _free.Clear();
-        Array.Clear(_freePos, 0, _freePos.Length);
+
+        for (int i = 0; i < Width * Height; i++)
+        {
+            _freePos[i] = i;
+            _free.Add(i);
+        }
         // put entities at new random positions and play
     }
 }

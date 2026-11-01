@@ -12,24 +12,6 @@ None of this is implemented. It is explicitly still open in TODO.md:7. -->
 
 <!-- This alone means Phase 1 is not complete. -->
 
-2. Match lifecycle is broken
-The required behavior is:
-    
-Match ends exactly at 6,000 ticks.
-Emit MatchEnded.
-Determine the winner using kills, then fewest deaths.
-Reset the arena.
-Start a new match automatically.
-Emit MatchStarted.
-Current behavior in Arena.cs:45:
-
-Emits WinnerDeclared instead of MatchEnded.
-Does not emit a new MatchStarted.
-Does not reset the internal tick.
-Does not properly initialize a new match.
-Skips normal processing on tick 6,000.
-This is a core rule failure, not a Phase 2 concern.
-
 3. Grid.Reset() leaves the grid unusable
 Grid.Reset() clears the cells and free-cell list, but never repopulates the free cells.
 
