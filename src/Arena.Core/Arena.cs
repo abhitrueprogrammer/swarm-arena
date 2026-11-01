@@ -9,10 +9,13 @@ public class Arena
     private readonly Random _random;
 
     private int _nextEntityId;
+    private int _matchId = 0;
 
     private readonly List<Entity> _entities = new List<Entity>();
     // entities remember their positions, and the grid is a 2D array of entities. The arena is responsible for processing commands and updating the grid and entities accordingly.
     private int tick = 0;
+
+    private int _seed = 0;
 
     const int RespawnTicks = 60; // number of ticks before an entity can respawn
     private readonly List<Event> _tickEvents = new();
@@ -21,10 +24,10 @@ public class Arena
     public Arena(int? seed = null)
     {
 
-        var seedValue = seed ?? new Random().Next();
-        _random = new Random(seedValue);
+        _seed = seed ?? new Random().Next();
+        _random = new Random(_seed);
         _grid = new Grid(32, 32);
-        Emit(new MatchStarted(seedValue));
+        Emit(new MatchStarted(_seed, ++_matchId));
     }
 
     public Entity? GetWinner()
@@ -41,13 +44,22 @@ public class Arena
         tick++;
         _tickEvents.Clear();
 
+
+        // if match is not started, start the match. By starting, means entities are placed randomly on the a spot
+
+        if (tick == 1)
+        {
+            StartMatch();
+            Emit(new MatchStarted(_seed, ++_matchId));
+        }
+
         // check if match ended. If yes, emit Winner event and cleanup
         if (tick == 6000)
         {
             var winner = GetWinner();
             if (winner != null)
             {
-                Emit(new WinnerDeclared(tick, winner.Id));
+                Emit(new MatchEnded(tick, winner.Id, _matchId));
             }
             ResetBoard(); //btw this is why functions matter, I don't care here how the board is reset, it is reset that info is enough for me
 
@@ -111,8 +123,24 @@ public class Arena
         return (_grid.CreateSnapshot(), _tickEvents.ToArray());
     }
 
+    public void StartMatch()
+    {
+        foreach (var entity in _entities)
+        {
+            if (!_grid.TryGetRandomFreeCell(_random, out var x, out var y))
+            {
+                Emit(new ActionCancelled(tick, entity.Id, "Join", "No free cells available for joining."));
+                continue;
+            }
+
+            _grid.TryPlace(x, y, entity);
+        }
+    }
+
     public void ResetBoard()
     {
+        tick = 0;
+        _matchId++;
 
         _grid.Reset();
         foreach (var entity in _entities)
@@ -247,12 +275,12 @@ public class Arena
     }
     private void Mark0HealthEntitiesAsDead()
     {
-        foreach (var entity in _entities.Where(e => e.Health <= 0).ToList())
+        foreach (var entity in _entities.Where(e => e.Health <= 0 && e.IsAlive).ToList())
         {
             _grid.Remove(entity);
             entity.MarkDead(tick);
             List<int> attackerID = new List<int>();
-            foreach (EntityHitEvent entityHitEvent in _tickEvents)
+            foreach (EntityHitEvent entityHitEvent in _tickEvents.OfType<EntityHitEvent>().ToArray())
             {
                 if (entityHitEvent.VictimId == entity.Id)
                 {

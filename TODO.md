@@ -1,21 +1,60 @@
-# TODO
+<!-- 1. Power-ups are completely missing
+The Phase 1 rules require:
 
-## Phase 1: Simulation core
+Spawn every 100 ticks
+Spawn only on an empty tile
+Heal power-up restores 25 HP, capped at 100
+Damage boost doubles damage
+Boost expires after 40 ticks
+Pickup occurs when moving onto the tile
+PowerUpSpawned and PowerUpPicked events
+None of this is implemented. It is explicitly still open in TODO.md:7. -->
 
-`Arena.Step` and the basic grid/entity lifecycle are in place. The remaining work is:
+<!-- This alone means Phase 1 is not complete. -->
 
-- [ ] Replace the current sequential movement with true simultaneous resolution, including swaps and chains.
-- [ ] Make combat simultaneous and resolve all deaths afterward.
-- [ ] Emit one `Kill` event per victim with all contributing attackers, and credit every attacker.
-- [ ] Add power-ups: spawning every 100 ticks, pickup, capped healing, damage boost, and boost expiry.
-- [ ] Add tick and power-up data to `GridSnapshot`.
-- [ ] Complete match lifecycle events: `MatchStarted`, `MatchEnded`, match reset, and the 6,000-tick boundary.
-- [ ] Use the README event contract consistently. Remove `EntityDeathEvent`/`WinnerDeclared` if `Kill`/`MatchEnded` are the chosen events, and fix remaining string/float event fields.
-- [ ] Remove console output from `Arena`.
-- [ ] Put `Direction` and `TickCommands` in `Arena.Contracts`; validate or remove `TickCommands.Tick`.
-- [ ] Make respawn publish the README's `Respawn` event and verify the exact 60-tick timing.
-- [ ] Replace the empty test file with seeded tests for movement, combat, deaths, respawns, power-ups, lifecycle commands, match completion, and deterministic results.
+2. Match lifecycle is broken
+The required behavior is:
+    
+Match ends exactly at 6,000 ticks.
+Emit MatchEnded.
+Determine the winner using kills, then fewest deaths.
+Reset the arena.
+Start a new match automatically.
+Emit MatchStarted.
+Current behavior in Arena.cs:45:
 
-## Later phases
+Emits WinnerDeclared instead of MatchEnded.
+Does not emit a new MatchStarted.
+Does not reset the internal tick.
+Does not properly initialize a new match.
+Skips normal processing on tick 6,000.
+This is a core rule failure, not a Phase 2 concern.
 
-- **Phase 4:** Add the 10-second rejoin window. A disconnect should keep the entity available for rejoining and emit `EntityRemoved` only when the window expires.
+3. Grid.Reset() leaves the grid unusable
+Grid.Reset() clears the cells and free-cell list, but never repopulates the free cells.
+
+After the first match:
+
+All cells appear unavailable.
+New players cannot join.
+Dead players cannot respawn.
+Future power-ups cannot spawn.
+This makes the required automatic match restart impossible.
+
+7. There are no meaningful Phase 1 tests
+UnitTest1.cs is empty.
+
+The README says Phase 1 is complete when the rules have passing tests. Currently there are no tests proving:
+
+Movement conflicts
+Swap blocking
+Simultaneous attacks
+Death resolution
+Kill attribution
+Respawn timing
+Power-up behavior
+Match boundary behavior
+Reset behavior
+Deterministic seeded results
+This is a formal completion blocker, not just missing test quality.
+

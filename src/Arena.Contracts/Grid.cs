@@ -144,5 +144,6 @@ public class Grid
         Array.Clear(_cells, 0, _cells.Length);
         _free.Clear();
         Array.Clear(_freePos, 0, _freePos.Length);
+        // put entities at new random positions and play
     }
 }
