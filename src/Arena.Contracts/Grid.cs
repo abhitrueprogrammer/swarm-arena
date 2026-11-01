@@ -18,11 +18,7 @@ public class Grid
         _free = new List<int>(width * height);
         _freePos = new int[width * height];
 
-        for (int i = 0; i < width * height; i++)
-        {
-            _freePos[i] = i;
-            _free.Add(i);
-        }
+        MarkAllFree(0, 0);
 
 
     }
@@ -138,16 +134,21 @@ public class Grid
         _freePos[i] = _free.Count;
         _free.Add(i);
     }
-
-    public void Reset()
+    private void MarkAllFree(int x, int y)
     {
-        Array.Clear(_cells, 0, _cells.Length);
-
         for (int i = 0; i < Width * Height; i++)
         {
             _freePos[i] = i;
             _free.Add(i);
         }
-        // put entities at new random positions and play
+    }
+
+    public void Reset()
+    {
+        Array.Clear(_cells, 0, _cells.Length);
+
+
+        // reset free cells
+        MarkAllFree(0, 0);
     }
 }
