@@ -7,7 +7,7 @@ public class MatchLifecycleTests
     [Fact]
     public void MatchStart_EmitsMatchStartedEventOnFirstTick()
     {
-        var arena = new Arena(seed: 12345);
+        var arena = new ArenaObject(seed: 12345);
         var (_, evts) = arena.Step(TickCommands.Collapse(1, Array.Empty<Command>()));
 
         var matchStarted = evts.OfType<MatchStarted>().Single();
@@ -18,7 +18,7 @@ public class MatchLifecycleTests
     [Fact]
     public void JoinCommand_AddsEntityAndEmitsEntityJoined()
     {
-        var arena = new Arena(42);
+        var arena = new ArenaObject(42);
         var (grid, evts) = arena.Step(TickCommands.Collapse(1, new Command[]
         {
             new JoinCommand(playerId: 99)
@@ -42,7 +42,7 @@ public class MatchLifecycleTests
     [Fact]
     public void JoinCommand_DuplicatePlayerId_Ignored()
     {
-        var arena = new Arena(42);
+        var arena = new ArenaObject(42);
         var (grid, evts) = arena.Step(TickCommands.Collapse(1, new Command[]
         {
             new JoinCommand(playerId: 99),
@@ -57,7 +57,7 @@ public class MatchLifecycleTests
     [Fact]
     public void DisconnectCommand_RemovesEntityFromGridAndArena()
     {
-        var arena = new Arena(42);
+        var arena = new ArenaObject(42);
         var (grid1, _) = arena.Step(TickCommands.Collapse(1, new Command[]
         {
             new JoinCommand(playerId: 99)
@@ -78,7 +78,7 @@ public class MatchLifecycleTests
     [Fact]
     public void MatchEnd_EmitsMatchEndedAtTick6000()
     {
-        var arena = new Arena(18);
+        var arena = new ArenaObject(18);
         arena.Step(TickCommands.Collapse(1, new Command[]
         {
             new JoinCommand(1),
@@ -112,7 +112,7 @@ public class MatchLifecycleTests
     {
         // When kills are equal, fewest deaths wins.
         // If kills and deaths are equal, lowest Id wins.
-        var arena = new Arena(18);
+        var arena = new ArenaObject(18);
         arena.Step(TickCommands.Collapse(1, new Command[]
         {
             new JoinCommand(1), // Id 0
@@ -143,7 +143,7 @@ public class MatchLifecycleTests
     [Fact]
     public void MatchEnd_AutomaticRestartIntoNewMatch()
     {
-        var arena = new Arena(18);
+        var arena = new ArenaObject(18);
         arena.Step(TickCommands.Collapse(1, new Command[]
         {
             new JoinCommand(1),

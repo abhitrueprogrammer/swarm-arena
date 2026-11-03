@@ -8,7 +8,7 @@ public class CombatTests
     public void AdjacentAttack_Deals10Damage_EmitsEntityHitEvent()
     {
         // Seed 18: E0 at (5,4), E1 at (5,3)
-        var arena = new Arena(18);
+        var arena = new ArenaObject(18);
         var (grid1, _) = arena.Step(TickCommands.Collapse(1, new Command[]
         {
             new JoinCommand(1),
@@ -39,7 +39,7 @@ public class CombatTests
     public void AttackEmptyTile_EmitsActionCancelled_DoesNotCrash()
     {
         // Seed 18: E0 at (5,4); Left (4,4) is empty
-        var arena = new Arena(18);
+        var arena = new ArenaObject(18);
         arena.Step(TickCommands.Collapse(1, new Command[]
         {
             new JoinCommand(1)
@@ -60,7 +60,7 @@ public class CombatTests
     public void SimultaneousMutualAttacks_BothDealDamage()
     {
         // Seed 18: E0 at (5,4) and E1 at (5,3)
-        var arena = new Arena(18);
+        var arena = new ArenaObject(18);
         arena.Step(TickCommands.Collapse(1, new Command[]
         {
             new JoinCommand(1),
@@ -95,7 +95,7 @@ public class CombatTests
     public void DeadBot_Attack_BlockedAndCancelled()
     {
         // Seed 18: kill E1 over ticks 2..11
-        var arena = new Arena(18);
+        var arena = new ArenaObject(18);
         arena.Step(TickCommands.Collapse(1, new Command[]
         {
             new JoinCommand(1),
@@ -124,7 +124,7 @@ public class CombatTests
     [Fact]
     public void NonExistentBot_Attack_CancelledWithoutCrashing()
     {
-        var arena = new Arena(42);
+        var arena = new ArenaObject(42);
         var (_, evts) = arena.Step(TickCommands.Collapse(1, new Command[]
         {
             new AttackCommand(999, Direction.Up)

@@ -9,8 +9,8 @@ public class DeterminismTests
     {
         const int seed = 777;
 
-        var arena1 = new Arena(seed);
-        var arena2 = new Arena(seed);
+        var arena1 = new ArenaObject(seed);
+        var arena2 = new ArenaObject(seed);
 
         var joinCommands = new Command[]
         {
@@ -80,8 +80,8 @@ public class DeterminismTests
     [Fact]
     public void DifferentSeeds_ProduceDifferentEntityPlacements()
     {
-        var arena1 = new Arena(seed: 101);
-        var arena2 = new Arena(seed: 999);
+        var arena1 = new ArenaObject(seed: 101);
+        var arena2 = new ArenaObject(seed: 999);
 
         var join = new Command[] { new JoinCommand(1) };
         var (grid1, _) = arena1.Step(TickCommands.Collapse(1, join));

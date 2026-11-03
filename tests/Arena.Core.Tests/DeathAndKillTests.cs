@@ -8,7 +8,7 @@ public class DeathAndKillTests
     public void LethalBlow_MarksEntityDead_RemovesFromGrid_AttributesKill()
     {
         // Seed 18: E0 at (5,4), E1 at (5,3)
-        var arena = new Arena(18);
+        var arena = new ArenaObject(18);
         var (grid1, _) = arena.Step(TickCommands.Collapse(1, new Command[]
         {
             new JoinCommand(1), // E0
@@ -55,7 +55,7 @@ public class DeathAndKillTests
     public void SimultaneousKill_MultipleAttackersCredited()
     {
         // Seed 18: E0 at (5,4), E1 at (5,3), E2 joins as well
-        var arena = new Arena(18);
+        var arena = new ArenaObject(18);
         var (grid1, _) = arena.Step(TickCommands.Collapse(1, new Command[]
         {
             new JoinCommand(1), // E0
@@ -122,7 +122,7 @@ public class DeathAndKillTests
     public void MutualKill_BothEntitiesDieAndCreditEachOther()
     {
         // Seed 18: E0 at (5,4) and E1 at (5,3)
-        var arena = new Arena(18);
+        var arena = new ArenaObject(18);
         arena.Step(TickCommands.Collapse(1, new Command[]
         {
             new JoinCommand(1),

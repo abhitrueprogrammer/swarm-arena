@@ -8,7 +8,7 @@ public class MovementTests
     public void ValidMovement_UpdatesPositionAndGrid()
     {
         // Seed 18 spawns E0 at (5,4) and E1 at (5,3)
-        var arena = new Arena(18);
+        var arena = new ArenaObject(18);
         var (grid1, _) = arena.Step(TickCommands.Collapse(1, new Command[]
         {
             new JoinCommand(1),
@@ -40,7 +40,7 @@ public class MovementTests
     public void MovementOutOfBounds_BlockedAndCancelled()
     {
         // Seed 18 spawns E0 at (5,4)
-        var arena = new Arena(18);
+        var arena = new ArenaObject(18);
         var (grid1, _) = arena.Step(TickCommands.Collapse(1, new Command[]
         {
             new JoinCommand(1)
@@ -83,7 +83,7 @@ public class MovementTests
     public void MovementIntoOccupiedTile_BlockedAndCancelled()
     {
         // Seed 18: E0 at (5,4), E1 at (5,3)
-        var arena = new Arena(18);
+        var arena = new ArenaObject(18);
         var (grid1, _) = arena.Step(TickCommands.Collapse(1, new Command[]
         {
             new JoinCommand(1),
@@ -116,7 +116,7 @@ public class MovementTests
     public void ContestedMovement_MultipleBotsTargetSameTile_AllBlocked()
     {
         // Seed 88 spawns E0 at (12,22) and E1 at (12,20)
-        var arena = new Arena(88);
+        var arena = new ArenaObject(88);
         var (grid1, _) = arena.Step(TickCommands.Collapse(1, new Command[]
         {
             new JoinCommand(1),
@@ -155,7 +155,7 @@ public class MovementTests
     public void SwapMovement_TwoBotsSwappingTiles_BothBlocked()
     {
         // Seed 18: E0 at (5,4), E1 at (5,3)
-        var arena = new Arena(18);
+        var arena = new ArenaObject(18);
         var (grid1, _) = arena.Step(TickCommands.Collapse(1, new Command[]
         {
             new JoinCommand(1),
@@ -192,7 +192,7 @@ public class MovementTests
     public void DeadBot_Movement_BlockedAndCancelled()
     {
         // Seed 18: kill E1 over ticks 2..11
-        var arena = new Arena(18);
+        var arena = new ArenaObject(18);
         arena.Step(TickCommands.Collapse(1, new Command[]
         {
             new JoinCommand(1),
@@ -221,7 +221,7 @@ public class MovementTests
     [Fact]
     public void NonExistentBot_Movement_CancelledWithoutCrashing()
     {
-        var arena = new Arena(42);
+        var arena = new ArenaObject(42);
         var (_, evts) = arena.Step(TickCommands.Collapse(1, new Command[]
         {
             new MoveCommand(999, Direction.Up)
@@ -236,7 +236,7 @@ public class MovementTests
     public void MultipleMovesInSameTick_LastActionWinsExecution()
     {
         // Seed 18: E0 at (5,4)
-        var arena = new Arena(18);
+        var arena = new ArenaObject(18);
         arena.Step(TickCommands.Collapse(1, new Command[]
         {
             new JoinCommand(1)

@@ -8,7 +8,7 @@ public class RespawnTests
     public void Respawn_ExactTiming_OccursAt60Ticks()
     {
         // Seed 18: E0 at (5,4), E1 at (5,3)
-        var arena = new Arena(18);
+        var arena = new ArenaObject(18);
         arena.Step(TickCommands.Collapse(1, new Command[]
         {
             new JoinCommand(1),
@@ -50,7 +50,7 @@ public class RespawnTests
     [Fact]
     public void RespawnedBot_CanMoveAndActAfterRespawn()
     {
-        var arena = new Arena(18);
+        var arena = new ArenaObject(18);
         arena.Step(TickCommands.Collapse(1, new Command[]
         {
             new JoinCommand(1),

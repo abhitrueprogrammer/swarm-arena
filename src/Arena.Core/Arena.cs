@@ -2,7 +2,7 @@
 
 namespace Arena.Core;
 
-public class Arena
+public class ArenaObject
 {
 
     private readonly Grid _grid;
@@ -21,7 +21,7 @@ public class Arena
     private readonly List<Event> _tickEvents = new();
 
     private void Emit(Event e) => _tickEvents.Add(e);
-    public Arena(int? seed = null)
+    public ArenaObject(int? seed = null)
     {
 
         _seed = seed ?? new Random().Next();
