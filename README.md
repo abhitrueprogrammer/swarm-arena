@@ -4,6 +4,10 @@
 2 players can create 10 players each and then control them in a frenzy to see who wins OR connect 10-10 players using preexisting entity type and see who wins.
 
 Can even allow creation of new entity type with new code and see who wins.
+0. Install prereqs:
+```bash
+   dotnet restore
+```
 
 1. How to run project:
 
