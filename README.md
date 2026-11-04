@@ -1,9 +1,20 @@
 
 ## Ways to play: 
 
-2 players can create 10 players each and then control them in a frenzy to see who wins OR connect 10-10 players using preexisting entity type and see who wins.
+The long-term goal is to let multiple players compete with their own bot
+strategies. Each player runs a console application that connects to the arena
+and controls up to 10 entities. Two or more console applications can therefore
+bring separate swarms into the same match.
 
-Can even allow creation of new entity type with new code and see who wins.
+The server remains authoritative: clients choose actions, but the server
+validates ownership, applies rate limits, and runs the simulation. Strategies
+run in the player's console application; player code is not uploaded to or
+executed by the server.
+
+The built-in strategies will include a random walker and a hunter. Players can
+also implement custom strategies against the same client contract and compete
+with them.
+
 0. Install prereqs:
 ```bash
    dotnet restore

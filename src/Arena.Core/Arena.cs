@@ -16,6 +16,7 @@ public class ArenaObject
     private int tick = 0;
 
     private int _seed = 0;
+    private const int MaxEntitiesPerPlayer = 10;
 
     const int RespawnTicks = 60; // number of ticks before an entity can respawn
     private readonly List<Event> _tickEvents = new();
@@ -199,11 +200,16 @@ public class ArenaObject
         switch (command)
         {
             case JoinCommand joinCommand:
-                if (_entities.Any(e => e.PlayerId == joinCommand.PlayerId))
+                var ownedEntityCount = _entities.Count(
+                    entity => entity.PlayerId == joinCommand.PlayerId);
+
+                if (ownedEntityCount >= MaxEntitiesPerPlayer)
                 {
-                    Console.WriteLine($"Player {joinCommand.PlayerId} is already in the arena.");
+                    Console.WriteLine(
+                        $"Player {joinCommand.PlayerId} already controls 10 entities.");
                     return;
                 }
+
                 var newEntity = new Entity(getNextEntityID(), 0, 0, joinCommand.PlayerId);
                 AddEntity(newEntity);
                 break;
