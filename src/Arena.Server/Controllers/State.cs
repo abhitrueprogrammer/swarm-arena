@@ -1,3 +1,4 @@
+using Arena.Contracts;
 using Arena.Core;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,7 +10,7 @@ public class StateController : ControllerBase
 {
 
     [HttpGet]
-    public ActionResult<ArenaStateResponse> Get(
+    public ActionResult<GridSnapshot> Get(
         [FromServices] ArenaStateStore arenaStateStore
     )
     {
@@ -19,10 +20,7 @@ public class StateController : ControllerBase
             return NoContent();
         }
 
-        var response = new ArenaStateResponse(
-            latest.Value.Grid,
-            latest.Value.Events);
-        return Ok(response);
+        return Ok(latest.Value.Grid);
 
     }
 
