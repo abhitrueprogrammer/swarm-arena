@@ -109,7 +109,8 @@ Redis holds `leaderboard:global` and `leaderboard:match:{id}` as sorted sets key
 **Phase 2: Hosting and spectating.** Wrap the arena in a `BackgroundService` driven by `PeriodicTimer`, fed by a `Channel<GameCommand>`. Add the `/arena/state` minimal API, which renders the latest snapshot as ASCII, plus a debug endpoint for injecting test commands. The phase is done when you can drive bots by hand and watch the map change in a browser.
 
 b
-**Phase 3: SignalR and bot clients.** Add `ArenaHub` with validation and per-tick rate limiting, plus the broadcaster that uses `IHubContext` with full-state sends at first. Then build the bot console app with two strategies: a random walker and a "hunter" that moves toward the nearest enemy and attacks. Allow each player-owned console app to connect and control up to 10 entities, so independently written clients can fight in the same arena. The phase is done when 20 bot instances fight continuously for a full match.
+**Phase 3: SignalR and bot clients.** Add `ArenaHub` with validation and per-tick rate limiting, plus the broadcaster that uses `IHubContext` with full-state sends at first. Then build the bot console app with two strategies: a random walker and a "hunter" that moves toward the nearest enemy and attacks. Can identify enemy entities as `var enemyEntities = snapshot.Entities
+    .Where(entity => entity.PlayerId != myPlayerId);`. Allow each player-owned console app to connect and control up to 10 entities, so independently written clients can fight in the same arena. The phase is done when 20 bot instances fight continuously for a full match.
 
 **Phase 4: Persistence and leaderboard.** Add method to create player accounts and verify using jwt. Add the event channel, the persistence worker, Redis leaderboard updates, the 2-second top-5 broadcast, and match records in PostgreSQL. Add reconnect handling. The phase is done when match results and the leaderboard survive a server restart.
 
