@@ -32,7 +32,7 @@ public sealed class ArenaWorker(
             var collapsedCommands = TickCommands.Collapse(commands);
             var res = arenaState.Step(collapsedCommands);
             arenaStateStore.Set(res);
-            logger.LogInformation("Arena Worker running at: {time}", DateTimeOffset.Now);
+            // logger.LogInformation("Arena Worker running at: {time}", DateTimeOffset.Now);
         }
 
     }
