@@ -6,14 +6,13 @@ public sealed class TickCommands
     public IReadOnlyList<LifecycleCommand> Lifecycle { get; }
     public IReadOnlyDictionary<int, ActionCommand> Actions { get; }   // one per entity
 
-    private TickCommands(int tick, List<LifecycleCommand> lifecycle, Dictionary<int, ActionCommand> actions)
+    private TickCommands(List<LifecycleCommand> lifecycle, Dictionary<int, ActionCommand> actions)
     {
-        Tick = tick;
         Lifecycle = lifecycle;
         Actions = actions;
     }
 
-    public static TickCommands Collapse(int tick, IEnumerable<Command> drained)
+    public static TickCommands Collapse( IEnumerable<Command> drained)
     {
         var lifecycle = new List<LifecycleCommand>();
         var actions = new Dictionary<int, ActionCommand>();
@@ -32,6 +31,6 @@ public sealed class TickCommands
             }
         }
 
-        return new TickCommands(tick, lifecycle, actions);
+        return new TickCommands( lifecycle, actions);
     }
 }
