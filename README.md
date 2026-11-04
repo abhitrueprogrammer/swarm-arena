@@ -1,3 +1,8 @@
+0. Install prereqs:
+```bash
+   dotnet restore
+```
+
 1. How to run project:
 
 `dotnet run --project src/Arena.Server`
