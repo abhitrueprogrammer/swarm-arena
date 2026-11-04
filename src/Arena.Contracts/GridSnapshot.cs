@@ -11,7 +11,7 @@ public sealed record EntitySnapshot(
     int Health,
     int AttackPower);
 
-public sealed class GridSnapshot
+public sealed record GridSnapshot
 {
     private readonly IReadOnlyList<EntitySnapshot> _entities;
 

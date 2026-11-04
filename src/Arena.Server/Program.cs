@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.Threading.Channels;
 using Arena.Contracts;
 using Arena.Core;
@@ -9,11 +10,11 @@ var commandChannel = Channel.CreateUnbounded<Command>();
 builder.Services.AddSingleton(commandChannel);
 builder.Services.AddSingleton<ArenaStateStore>();
 // Register the channel reader used by ArenaWorker.
-builder.Services.AddSingleton<ChannelReader<Command>>(
+builder.Services.AddSingleton(
     commandChannel.Reader);
 
 // Register the writer for controllers, hubs, or other producers.
-builder.Services.AddSingleton<ChannelWriter<Command>>(
+builder.Services.AddSingleton(
     commandChannel.Writer);
 
 // One shared mutable arena instance.
@@ -21,8 +22,13 @@ builder.Services.AddSingleton<ArenaObject>();
 
 
 builder.Services.AddHostedService<ArenaWorker>();
-builder.Services.AddControllers();
-var app = builder.Build();
+builder.Services
+    .AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(
+            new JsonStringEnumConverter()); //needed to convert Right to 1,2,3,4
+    });var app = builder.Build();
 app.MapGet("/", () => "Hello World!");
 app.MapControllers();
 app.Run();

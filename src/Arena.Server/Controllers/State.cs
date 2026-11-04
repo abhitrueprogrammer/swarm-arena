@@ -9,13 +9,23 @@ public class StateController : ControllerBase
 {
 
     [HttpGet]
-    public ActionResult<IEnumerable<string>> Get(
+    public ActionResult<ArenaStateResponse> Get(
         [FromServices] ArenaStateStore arenaStateStore
     )
     {
-        return Ok(arenaStateStore.Get());
+        var latest = arenaStateStore.Get();
+        if (latest is null)
+        {
+            return NoContent();
+        }
+
+        var response = new ArenaStateResponse(
+            latest.Value.Grid,
+            latest.Value.Events);
+        return Ok(response);
+
     }
 
-    
+
 
 }

@@ -10,9 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 public sealed class ArenaWorker(
 [FromServices] ChannelReader<Command> commandReader,
 [FromServices] ArenaObject arenaState,
-[FromServices] ArenaStateStore arenaStateStore,
-[FromServices] ILogger<ArenaWorker> logger
-
+[FromServices] ArenaStateStore arenaStateStore
 ) : BackgroundService
 {
 
