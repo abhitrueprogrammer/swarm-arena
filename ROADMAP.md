@@ -105,8 +105,7 @@ Redis holds `leaderboard:global` and `leaderboard:match:{id}` as sorted sets key
 
 **Phase 2: Hosting and spectating.** Wrap the arena in a `BackgroundService` driven by `PeriodicTimer`, fed by a `Channel<GameCommand>`. Add the `/arena/state` minimal API, which renders the latest snapshot as ASCII, plus a debug endpoint for injecting test commands. The phase is done when you can drive bots by hand and watch the map change in a browser.
 
-**Phase 3: SignalR and bot clients.** Add `ArenaHub` with validation and per-tick rate limiting, plus the broadcaster that uses `IHubContext` with full-state sends at first. Then build the bot console app with two strategies: a random walker and a "hunter" that moves toward the nearest enemy and attacks. The phase is done when 20 bot instances fight continuously for a full match.
-
+b
 **Phase 4: Persistence and leaderboard.** Add method to create player accounts and verify using jwt. Add the event channel, the persistence worker, Redis leaderboard updates, the 2-second top-5 broadcast, and match records in PostgreSQL. Add reconnect handling. The phase is done when match results and the leaderboard survive a server restart.
 
 **Phase 5: Measure, then optimize.** Instrument tick duration (p50/p99), command queue depth, connected bots, and outbound messages per second. Load-test with 100, then 500 bots. Only then add delta encoding, MessagePack, and optional interest management, where each bot receives only entities within a radius. The phase is done when p99 tick time stays under 10 ms at your target bot count.

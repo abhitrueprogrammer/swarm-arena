@@ -10,7 +10,7 @@ public class StateController : ControllerBase
 {
 
     [HttpGet]
-    public ActionResult<GridSnapshot> Get(
+    public ActionResult<string> Get(
         [FromServices] ArenaStateStore arenaStateStore
     )
     {
@@ -19,8 +19,9 @@ public class StateController : ControllerBase
         {
             return NoContent();
         }
+        var renderedGrid = RenderGrid.Render(latest.Value.Grid);
 
-        return Ok(latest.Value.Grid);
+        return Ok(renderedGrid);
 
     }
 
