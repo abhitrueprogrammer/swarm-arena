@@ -5,13 +5,12 @@ using Microsoft.AspNetCore.SignalR;
 // sanitise input from clients to prevent injection attacks
 public sealed class ArenaHub(
     ChannelWriter<Command> commandWriter,
-    ChannelWriter<ArenaPublication> publicationWriter,
     ILogger<ArenaHub> logger
 ) : Hub<IArenaClient>
 {
     public override async Task OnConnectedAsync()
     {
-        var playerId = GetPlayerId();
+        var playerId = GetPlayerId(); 
 
         if (playerId is null)
         {
@@ -64,13 +63,17 @@ public sealed class ArenaHub(
 
     public Task Move(int entityId, Direction direction)
     {
-        EnqueueCommand(new MoveCommand(entityId, direction));
+        var playerId = GetPlayerId()
+            ?? throw new HubException("Invalid player.");
+        EnqueueCommand(new MoveCommand(playerId, entityId, direction));
         return Task.CompletedTask;
     }
 
     public Task Attack(int entityId, Direction direction)
     {
-        EnqueueCommand(new AttackCommand(entityId, direction));
+        var playerId = GetPlayerId()
+            ?? throw new HubException("Invalid player.");
+        EnqueueCommand(new AttackCommand(playerId, entityId, direction));
         return Task.CompletedTask;
     }
 
@@ -82,6 +85,9 @@ public sealed class ArenaHub(
         }
     }
 
+    // current implementation assumes playerId is passed as a query param
+    // e.g., ws://localhost:5000/arenaHub?playerId=123
+    // later auth will provide
     private int? GetPlayerId()
     {
         var value = Context.GetHttpContext()?

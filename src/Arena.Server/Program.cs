@@ -29,7 +29,6 @@ builder.Services
         options.JsonSerializerOptions.Converters.Add(
             new JsonStringEnumConverter()); //needed to convert Right to 1,2,3,4
     });
-var app = builder.Build();
 
 var publicationChannel =
     Channel.CreateBounded<ArenaPublication>(
@@ -43,6 +42,7 @@ var publicationChannel =
 
 builder.Services.AddSingleton(publicationChannel.Writer);
 builder.Services.AddSingleton(publicationChannel.Reader);
+var app = builder.Build();
 
 app.MapGet("/", () => "Hello World!");
 app.MapControllers();

@@ -26,20 +26,25 @@ public sealed class DebugController(
                 command = new JoinCommand(request.PlayerId.Value);
                 break;
 
-            case "disconnect" when request.PlayerId is not null:
-                command = new DisconnectCommand(request.PlayerId.Value);
+            case "disconnect" when request.PlayerId is not null &&
+                                    request.EntityId is not null:
+                command = new DisconnectCommand(request.PlayerId.Value, request.EntityId.Value);
                 break;
 
-            case "move" when request.EntityId is not null &&
+            case "move" when request.PlayerId is not null &&
+                            request.EntityId is not null &&
                             request.Direction is not null:
                 command = new MoveCommand(
+                    request.PlayerId.Value,
                     request.EntityId.Value,
                     request.Direction.Value);
                 break;
 
-            case "attack" when request.EntityId is not null &&
+            case "attack" when request.PlayerId is not null &&
+                              request.EntityId is not null &&
                               request.Direction is not null:
                 command = new AttackCommand(
+                    request.PlayerId.Value,
                     request.EntityId.Value,
                     request.Direction.Value);
                 break;

@@ -19,6 +19,14 @@ public class Entity
 
     public int DiedAtTick { get; private set; } = -1;
 
+    public bool CheckPlayerOwnership(int playerId)
+    {
+        if (playerId != PlayerId)
+        {
+            return false;
+        }
+        return true;
+    }
     public Entity(int id, int x, int y, int playerId)
     {
         if (id < 0)

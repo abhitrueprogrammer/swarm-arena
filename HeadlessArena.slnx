@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Arena.Bot/Arena.Bot.csproj" />
     <Project Path="src/Arena.Contracts/Arena.Contracts.csproj" />
     <Project Path="src/Arena.Core/Arena.Core.csproj" />
     <Project Path="src/Arena.Server/Arena.Server.csproj" />

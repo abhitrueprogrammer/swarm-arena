@@ -2,15 +2,17 @@ namespace Arena.Contracts;
 
 public abstract class Command
 {
-  
+
 }
 public abstract class ActionCommand : Command
 {
     public int EntityId { get; }
+    public int PlayerId { get; }
     public Direction Direction { get; }
 
-    protected ActionCommand(int entityId, Direction direction)
+    protected ActionCommand(int playerId, int entityId, Direction direction)
     {
+        PlayerId = playerId;
         EntityId = entityId;
         Direction = direction;
     }
@@ -18,14 +20,14 @@ public abstract class ActionCommand : Command
 
 public sealed class MoveCommand : ActionCommand
 {
-    public MoveCommand(int entityId, Direction direction)
-        : base(entityId, direction) { }
+    public MoveCommand(int playerId, int entityId, Direction direction)
+        : base(playerId, entityId, direction) { }
 }
 
 public sealed class AttackCommand : ActionCommand
 {
-    public AttackCommand(int entityId, Direction direction)
-        : base(entityId, direction) { }
+    public AttackCommand(int playerId, int entityId, Direction direction)
+        : base(playerId, entityId, direction) { }
 }
 
 // ----- Lifecycle: a player entering or leaving -----
@@ -47,5 +49,10 @@ public sealed class JoinCommand : LifecycleCommand
 
 public sealed class DisconnectCommand : LifecycleCommand
 {
-    public DisconnectCommand(int playerId) : base(playerId) { }
+    public int EntityId { get; }
+
+    public DisconnectCommand(int playerId, int entityId) : base(playerId)
+    {
+        EntityId = entityId;
+    }
 }

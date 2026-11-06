@@ -205,8 +205,7 @@ public class ArenaObject
 
                 if (ownedEntityCount >= MaxEntitiesPerPlayer)
                 {
-                    Console.WriteLine(
-                        $"Player {joinCommand.PlayerId} already controls 10 entities.");
+                    Emit(new ActionCancelled(tick, -1, command.GetType().Name, "Player owns maximum number of entities allowed"));
                     return;
                 }
 
@@ -214,9 +213,14 @@ public class ArenaObject
                 AddEntity(newEntity);
                 break;
             case DisconnectCommand disconnectCommand:
-                var entityToRemove = _entities.FirstOrDefault(e => e.PlayerId == disconnectCommand.PlayerId);
+                var entityToRemove = _entities.FirstOrDefault(
+                    entity => entity.Id == disconnectCommand.EntityId);
                 if (entityToRemove != null)
                 {
+                    if (!entityToRemove.CheckPlayerOwnership(disconnectCommand.PlayerId))
+                    {
+                        Emit(new ActionCancelled(tick, disconnectCommand.EntityId, command.GetType().Name, "Player doesn't own entity"));
+                    }
                     RemoveEntity(entityToRemove);
                 }
                 break;
@@ -226,6 +230,7 @@ public class ArenaObject
     }
     private void ProcessActionCommand(ActionCommand command)
     {
+
         var entity = _entities.FirstOrDefault(e => e.Id == command.EntityId);
         // Cancel instead of throwing, so one stale command doesn't abort the whole tick
         if (entity == null)
@@ -233,6 +238,11 @@ public class ArenaObject
             Emit(new ActionCancelled(tick, command.EntityId, command.GetType().Name, "Entity does not exist."));
             return;
         }
+        if (!entity.CheckPlayerOwnership(command.PlayerId))
+        {
+            Emit(new ActionCancelled(tick, command.EntityId, command.GetType().Name, "Player doesn't own entity"));
+        }
+
         if (!entity.IsAlive)
         {
             Emit(new ActionCancelled(tick, command.EntityId, command.GetType().Name, "Entity is dead."));
