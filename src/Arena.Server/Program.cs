@@ -28,8 +28,21 @@ builder.Services
     {
         options.JsonSerializerOptions.Converters.Add(
             new JsonStringEnumConverter()); //needed to convert Right to 1,2,3,4
-    });var app = builder.Build();
+    });
+var app = builder.Build();
 
+var publicationChannel =
+    Channel.CreateBounded<ArenaPublication>(
+        new BoundedChannelOptions(1)
+        {
+            FullMode = BoundedChannelFullMode.DropOldest,
+            SingleWriter = true,
+            SingleReader = true
+        });
+// channel with cap 1
+
+builder.Services.AddSingleton(publicationChannel.Writer);
+builder.Services.AddSingleton(publicationChannel.Reader);
 
 app.MapGet("/", () => "Hello World!");
 app.MapControllers();

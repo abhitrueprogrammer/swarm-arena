@@ -2,10 +2,12 @@ using System.Threading.Channels;
 using Arena.Contracts;
 using Microsoft.AspNetCore.SignalR;
 
+// sanitise input from clients to prevent injection attacks
 public sealed class ArenaHub(
     ChannelWriter<Command> commandWriter,
+    ChannelWriter<ArenaPublication> publicationWriter,
     ILogger<ArenaHub> logger
-) : Hub<IArenaHub>
+) : Hub<IArenaClient>
 {
     public override async Task OnConnectedAsync()
     {
