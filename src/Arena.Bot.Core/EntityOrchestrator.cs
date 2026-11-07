@@ -9,7 +9,10 @@ public sealed class EntityOrchestrator(int playerId)
     {
         _strategies[entityId] = strategy;
     }
-
+    public void RemoveStrategy(int entityId, IEntityStrategy strategy)
+    {
+        _strategies.Remove(entityId);
+    }
     public IReadOnlyList<BotDecision> NextDecisions(
         GridSnapshot snapshot,
         IReadOnlyList<Event> events)

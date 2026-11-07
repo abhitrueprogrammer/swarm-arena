@@ -46,5 +46,5 @@ var app = builder.Build();
 
 app.MapGet("/", () => "Hello World!");
 app.MapControllers();
-app.MapHub<ArenaHub>("/arena");
+app.MapHub<ArenaHub>("/ArenaHub");
 app.Run();

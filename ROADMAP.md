@@ -167,5 +167,6 @@ Once the core works, possible extensions include:
 - **Fog of war.** Bots only see nearby tiles, which makes strategy more interesting.
 - **Replay viewer.** An endpoint that replays a stored match tick by tick from its seed and command log.
 - **Pluggable bot strategies.** Bots loaded from separate assemblies, so you can run strategy tournaments.
+- **WPF client**- for players to interact with, replacement of Arena.Bot
 
 If you'd like, I can start with Phase 1 and write the `Arena.Step` implementation along with its first set of tests.
