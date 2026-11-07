@@ -160,7 +160,7 @@ public class ArenaObject
         return validMovementCommands.GroupBy(m =>
         {
             var e = _entities.First(e => e.Id == m.EntityId);
-            return DirectionExtensions.GetDestinationCoords(e.X, e.Y, m.Direction);
+            return DirectionExtensions.GetDestinationCoords(e.Position.X, e.Position.Y, m.Direction);
         })
                 .Where(g => g.Count() > 1).SelectMany(g => g).ToHashSet();
     }
@@ -186,7 +186,8 @@ public class ArenaObject
             return false;
         }
 
-        var (targetX, targetY) = DirectionExtensions.GetDestinationCoords(entity.X, entity.Y, command.Direction);
+        var (targetX, targetY) = DirectionExtensions.GetDestinationCoords(
+            entity.Position.X, entity.Position.Y, command.Direction);
         if (targetX < 0 || targetX >= _grid.Width || targetY < 0 || targetY >= _grid.Height)
         {
             Emit(new ActionCancelled(tick, entity.Id, nameof(MoveCommand), $"Target position ({targetX}, {targetY}) is out of bounds."));
@@ -257,7 +258,8 @@ public class ArenaObject
             Emit(new ActionCancelled(tick, command.EntityId, command.GetType().Name, "Entity is dead."));
             return;
         }
-        var (targetX, targetY) = DirectionExtensions.GetDestinationCoords(entity.X, entity.Y, command.Direction);
+        var (targetX, targetY) = DirectionExtensions.GetDestinationCoords(
+            entity.Position.X, entity.Position.Y, command.Direction);
 
 
         switch (command)

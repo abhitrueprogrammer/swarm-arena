@@ -6,23 +6,26 @@ class HunterStrategy : IEntityStrategy
 {
     public BotDecision Decide(EntitySnapshot entity, EntityContext context)
     {
-
+        var entityPosition = new Position(entity.X, entity.Y);
         // if entity is up, down, left or right attack in that direction
         var adjacentEnemy = context.EnemyEntities
             .Where(e => e.IsAlive)
-            .FirstOrDefault(e => Math.Abs(e.X - entity.X) + Math.Abs(e
-.Y - entity.Y) == 1);
+            .FirstOrDefault(e => Math.Abs(e.X - entity.X) +
+                Math.Abs(e.Y - entity.Y) == 1);
 
         if (adjacentEnemy is not null)
         {
-            var direction = GetDirectionTowards(entity.Position, adjacentEnemy.Position);
-            return new AttackDecision(entity.Id, direction);
+            var attackDirection = GetDirectionTowards(
+                entityPosition,
+                new Position(adjacentEnemy.X, adjacentEnemy.Y));
+            return new AttackDecision(entity.Id, attackDirection);
         }
 
 
         var closestEnemy = context.EnemyEntities
             .Where(e => e.IsAlive)
-            .OrderBy(e => Math.Abs(e.X - entity.X) + Math.Abs(e.Y - entity.Y))
+            .OrderBy(e => Math.Abs(e.X - entity.X) +
+                Math.Abs(e.Y - entity.Y))
             .FirstOrDefault();
 
         if (closestEnemy is null)
@@ -30,7 +33,9 @@ class HunterStrategy : IEntityStrategy
             return new SkipDecision(entity.Id);
         }
 
-        var direction = GetDirectionTowards(entity.Position, closestEnemy.Position);
+        var direction = GetDirectionTowards(
+            entityPosition,
+            new Position(closestEnemy.X, closestEnemy.Y));
 
         return new MoveDecision(entity.Id, direction);
     }
@@ -43,6 +48,6 @@ class HunterStrategy : IEntityStrategy
         if (from.Y < to.Y) return Direction.Down;
         if (from.Y > to.Y) return Direction.Up;
 
-        return ;
+        return Direction.Up;
     }
 }

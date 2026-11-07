@@ -50,8 +50,8 @@ public class Grid
                 entities.Add(new EntitySnapshot(
                     entity.Id,
                     entity.PlayerId,
-                    entity.X,
-                    entity.Y,
+                    entity.Position.X,
+                    entity.Position.Y,
                     entity.IsAlive,
                     entity.Deaths,
                     entity.Kills,
@@ -69,21 +69,20 @@ public class Grid
             return false;
 
         _cells[x, y] = entity;
-        entity.X = x;
-        entity.Y = y;
+        entity.Position = new Position(x, y);
         MarkOccupied(ToIndex(x, y));
         return true;
     }
 
-    public bool Contains(Entity entity) => _cells[entity.X, entity.Y] == entity;
+    public bool Contains(Entity entity) => _cells[entity.Position.X, entity.Position.Y] == entity;
     public void Remove(Entity entity)
     {
-        if (GetEntityAt(entity.X, entity.Y) != entity)
+        if (GetEntityAt(entity.Position.X, entity.Position.Y) != entity)
             throw new InvalidOperationException(
-                $"Entity {entity.Id} is not at ({entity.X}, {entity.Y}).");
+                $"Entity {entity.Id} is not at ({entity.Position.X}, {entity.Position.Y}).");
 
-        _cells[entity.X, entity.Y] = null;
-        MarkFree(ToIndex(entity.X, entity.Y));
+        _cells[entity.Position.X, entity.Position.Y] = null;
+        MarkFree(ToIndex(entity.Position.X, entity.Position.Y));
     }
 
     public bool TryMove(int x, int y, Entity entity)
@@ -98,7 +97,7 @@ public class Grid
 
     public bool TryMove(Entity entity, Direction direction)
     {
-        var (x, y) = DirectionExtensions.GetDestinationCoords(entity.X, entity.Y, direction);
+        var (x, y) = DirectionExtensions.GetDestinationCoords(entity.Position.X, entity.Position.Y, direction);
         return TryMove(x, y, entity);
     }
 

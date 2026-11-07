@@ -3,8 +3,7 @@ namespace Arena.Contracts;
 public class Entity
 {
     public int Id { get; }
-    public int X { get; internal set; }
-    public int Y { get; internal set; }
+    public Position Position { get; internal set; }
 
     public int PlayerId { get; }
 
@@ -28,6 +27,11 @@ public class Entity
         return true;
     }
     public Entity(int id, int x, int y, int playerId)
+        : this(id, new Position(x, y), playerId)
+    {
+    }
+
+    public Entity(int id, Position position, int playerId)
     {
         if (id < 0)
         {
@@ -39,19 +43,8 @@ public class Entity
             throw new ArgumentOutOfRangeException(nameof(playerId));
         }
 
-        if (x < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(x));
-        }
-
-        if (y < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(y));
-        }
-
         Id = id;
-        X = x;
-        Y = y;
+        Position = position;
         PlayerId = playerId;
     }
 

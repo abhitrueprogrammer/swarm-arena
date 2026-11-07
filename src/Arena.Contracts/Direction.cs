@@ -1,3 +1,5 @@
+using Arena.Contracts;
+
 public enum Direction
 {
     Up,
@@ -8,6 +10,12 @@ public enum Direction
 
 public static class DirectionExtensions
 {
+    public static Position GetDestination(Position source, Direction direction)
+    {
+        var (x, y) = GetDestinationCoords(source.X, source.Y, direction);
+        return new Position(x, y);
+    }
+
     public static (int X, int Y) GetDestinationCoords(int sourceX, int sourceY, Direction direction)
     {
         return direction switch
