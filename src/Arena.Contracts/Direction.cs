@@ -10,6 +10,32 @@ public enum Direction
 
 public static class DirectionExtensions
 {
+    public static Direction GetDirectionTowards(Position from, Position to)
+    {
+        if (from.X < to.X)
+        {
+            return Direction.Right;
+        }
+
+        if (from.X > to.X)
+        {
+            return Direction.Left;
+        }
+
+        if (from.Y < to.Y)
+        {
+            return Direction.Down;
+        }
+
+        if (from.Y > to.Y)
+        {
+            return Direction.Up;
+        }
+
+        throw new ArgumentException(
+            "Source and destination positions must be different.");
+    }
+
     public static Position GetDestination(Position source, Direction direction)
     {
         var (x, y) = GetDestinationCoords(source.X, source.Y, direction);

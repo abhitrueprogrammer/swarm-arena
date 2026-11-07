@@ -15,7 +15,7 @@ class HunterStrategy : IEntityStrategy
 
         if (adjacentEnemy is not null)
         {
-            var attackDirection = GetDirectionTowards(
+            var attackDirection = DirectionExtensions.GetDirectionTowards(
                 entityPosition,
                 new Position(adjacentEnemy.X, adjacentEnemy.Y));
             return new AttackDecision(entity.Id, attackDirection);
@@ -33,21 +33,10 @@ class HunterStrategy : IEntityStrategy
             return new SkipDecision(entity.Id);
         }
 
-        var direction = GetDirectionTowards(
+        var direction = DirectionExtensions.GetDirectionTowards(
             entityPosition,
             new Position(closestEnemy.X, closestEnemy.Y));
 
         return new MoveDecision(entity.Id, direction);
-    }
-
-
-    private Direction GetDirectionTowards(Position from, Position to)
-    {
-        if (from.X < to.X) return Direction.Right;
-        if (from.X > to.X) return Direction.Left;
-        if (from.Y < to.Y) return Direction.Down;
-        if (from.Y > to.Y) return Direction.Up;
-
-        return Direction.Up;
     }
 }
