@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <ProjectReference Include="..\Arena.Bot.Core\Arena.Bot.Core.csproj" />
     <ProjectReference Include="..\Arena.Contracts\Arena.Contracts.csproj" />
   </ItemGroup>
 

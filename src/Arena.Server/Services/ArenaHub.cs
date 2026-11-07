@@ -69,6 +69,12 @@ public sealed class ArenaHub(
         return Task.CompletedTask;
     }
 
+    public Task Skip(int entityId)
+    {
+        // Skipping is effectively a no-op
+        return Task.CompletedTask;
+    }
+
     public Task Attack(int entityId, Direction direction)
     {
         var playerId = GetPlayerId()
