@@ -173,6 +173,13 @@ public class ArenaObject
             Emit(new ActionCancelled(tick, command.EntityId, nameof(MoveCommand), "Entity does not exist."));
             return false;
         }
+       if (entity.PlayerId != command.PlayerId)
+        {
+            Emit(new ActionCancelled(tick, command.EntityId, nameof(MoveCommand), "Player doesn't own entity"));
+            return false;
+        }
+
+
         if (!entity.IsAlive)
         {
             Emit(new ActionCancelled(tick, command.EntityId, nameof(MoveCommand), "Entity is dead."));
@@ -220,6 +227,7 @@ public class ArenaObject
                     if (!entityToRemove.CheckPlayerOwnership(disconnectCommand.PlayerId))
                     {
                         Emit(new ActionCancelled(tick, disconnectCommand.EntityId, command.GetType().Name, "Player doesn't own entity"));
+                        return;
                     }
                     RemoveEntity(entityToRemove);
                 }
@@ -241,6 +249,7 @@ public class ArenaObject
         if (!entity.CheckPlayerOwnership(command.PlayerId))
         {
             Emit(new ActionCancelled(tick, command.EntityId, command.GetType().Name, "Player doesn't own entity"));
+            return;
         }
 
         if (!entity.IsAlive)
