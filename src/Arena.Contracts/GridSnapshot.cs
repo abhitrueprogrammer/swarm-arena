@@ -23,14 +23,16 @@ public sealed record GridSnapshot
     public int Height { get; }
     public IReadOnlyList<EntitySnapshot> Entities => _entities;
 
-    // needs to be public for client to create object using serialised json. tag not needed strictly, but why not
+    // Parameter type must match Entities (IReadOnlyList<EntitySnapshot>) for System.Text.Json constructor binding.
     [JsonConstructor]
-    public GridSnapshot(int width, int height, IEnumerable<EntitySnapshot> entities)
+
+    public GridSnapshot(int width, int height, IReadOnlyList<EntitySnapshot> entities)
     {
         Width = width;
         Height = height;
         _entities = (entities ?? Array.Empty<EntitySnapshot>()).ToList().AsReadOnly();
     }
+
 
     public EntitySnapshot? GetEntityAt(int x, int y)
     {

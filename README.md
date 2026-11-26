@@ -20,10 +20,12 @@ with them.
    dotnet restore
 ```
 
-1. How to run project:
+1. How to run server:
 
 `dotnet run --project src/Arena.Server`
 
+2. Run your client:
+  `dotnet run --project src/Arena.Bot.Worker -- --PlayerId=1`
 2. Join player with:
 ```bash
 curl -X POST http://localhost:5030/api/debug/commands \

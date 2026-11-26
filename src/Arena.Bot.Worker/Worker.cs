@@ -4,10 +4,13 @@ using Microsoft.AspNetCore.SignalR.Client;
 
 namespace Arena.Bot.Worker;
 
-public class Worker(ILogger<Worker> logger, IConfiguration config) : BackgroundService
+public class Worker(
+    ILogger<Worker> logger,
+    IConfiguration config,
+    IHostApplicationLifetime lifetime) : BackgroundService
 {
 
-    async Task start(HubConnection connection, int playerId = 1)
+    async Task StartAsync(HubConnection connection, int playerId, CancellationToken stoppingToken)
     {
         connection.On<string>("ReceiveMessage", message =>
         {
@@ -22,7 +25,7 @@ public class Worker(ILogger<Worker> logger, IConfiguration config) : BackgroundS
             {
                 foreach (var ended in events.OfType<MatchEnded>())
                 {
-                    Console.WriteLine($"[Match {ended.MatchId} ended at tick {ended.Tick}] Winner entity: {ended.WinnerID}");
+                    Console.WriteLine($"[Match {ended.MatchId} ended at tick {ended.Tick}] Winner player: {ended.WinnerID}");
                 }
                 foreach (var joined in events
                     .OfType<EntityJoined>()
@@ -42,61 +45,122 @@ public class Worker(ILogger<Worker> logger, IConfiguration config) : BackgroundS
 
                 foreach (var decision in decisions)
                 {
+                    if (connection.State != HubConnectionState.Connected || stoppingToken.IsCancellationRequested)
+                    {
+                        break;
+                    }
+
                     switch (decision)
                     {
                         case MoveDecision move:
                             await connection.InvokeAsync(
                                 "Move",
                                 move.EntityId,
-                                move.Direction);
+                                move.Direction,
+                                stoppingToken);
                             break;
 
                         case AttackDecision attack:
                             await connection.InvokeAsync(
                                 "Attack",
                                 attack.EntityId,
-                                attack.Direction);
+                                attack.Direction,
+                                stoppingToken);
                             break;
 
                         case SkipDecision skip:
                             await connection.InvokeAsync(
                                 "Skip",
-                                skip.EntityId);
+                                skip.EntityId,
+                                stoppingToken);
                             break;
                     }
                 }
             });
+
         // First, we need to start the connection
-        await connection.StartAsync();
+        await connection.StartAsync(stoppingToken);
 
         // Then we need to spawn 10 entities along with their strategies
         for (int i = 0; i < 10; i++)
         {
-            await connection.InvokeAsync("SpawnEntity");
-            // Assign strategies here if needed
+            await connection.InvokeAsync("SpawnEntity", stoppingToken);
         }
     }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         int playerId = config.GetValue("PlayerId", 1);
+        string serverUrl = config["ServerUrl"] ?? "http://localhost:5030";
+        string hubUrl = $"{serverUrl.TrimEnd('/')}/ArenaHub?playerId={playerId}";
+
+        var signalRLogLevel = config.GetValue("SignalRLogLevel", LogLevel.Warning);
         var connection = new HubConnectionBuilder()
-                .WithUrl($"http://localhost:5030/ArenaHub?playerId={playerId}")
+                .WithUrl(hubUrl)
+                .ConfigureLogging(logging =>
+                {
+                    logging.AddConsole();
+                    logging.SetMinimumLevel(signalRLogLevel);
+                })
                 .WithAutomaticReconnect()
                 .Build();
+
+        connection.Closed += error =>
+        {
+            if (!stoppingToken.IsCancellationRequested)
+            {
+                if (error is not null)
+                {
+                    logger.LogWarning("Disconnected from Arena Server: {Message}", error.Message);
+                }
+                else
+                {
+                    logger.LogInformation("Connection to Arena Server closed. Exiting.");
+                }
+                lifetime.StopApplication();
+            }
+            return Task.CompletedTask;
+        };
+
         try
         {
-            await start(connection, playerId);
+            await StartAsync(connection, playerId, stoppingToken);
             await Task.Delay(Timeout.Infinite, cancellationToken: stoppingToken);
-
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            logger.LogInformation("Bot worker stopping.");
+        }
+        catch (HttpRequestException ex)
+        {
+            logger.LogError(
+                "Could not connect to Arena Server at {HubUrl}: {Message}. Is Arena.Server running?",
+                hubUrl,
+                ex.Message);
+            Environment.ExitCode = 1;
+            lifetime.StopApplication();
+        }
+        catch (Exception ex)
+        {
+            logger.LogError("Bot worker stopped due to an unexpected error: {Message}", ex.Message);
+            Environment.ExitCode = 1;
+            lifetime.StopApplication();
         }
         finally
         {
-            await connection.StopAsync();
-
+            if (connection.State != HubConnectionState.Disconnected)
+            {
+                try
+                {
+                    await connection.StopAsync(CancellationToken.None);
+                }
+                catch
+                {
+                    // Best-effort shutdown.
+                }
+            }
+            await connection.DisposeAsync();
         }
-
-
-
     }
     IEntityStrategy CreateStrategy(int counter)
     {

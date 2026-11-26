@@ -32,12 +32,20 @@ public class ArenaObject
         Emit(new MatchStarted(_seed, ++_matchId));
     }
 
-    public Entity? GetWinner()
+    public int? GetWinner()
     {
         return _entities
-            .OrderByDescending(e => e.Kills)
-            .ThenBy(e => e.Deaths)
-            .ThenBy(e => e.Id)
+            .GroupBy(e => e.PlayerId)
+            .Select(g => new
+            {
+                PlayerId = g.Key,
+                Kills = g.Sum(e => e.Kills),
+                Deaths = g.Sum(e => e.Deaths)
+            })
+            .OrderByDescending(p => p.Kills)
+            .ThenBy(p => p.Deaths)
+            .ThenBy(p => p.PlayerId)
+            .Select(p => (int?)p.PlayerId)
             .FirstOrDefault();
     }
 
@@ -59,9 +67,9 @@ public class ArenaObject
         if (tick == _matchDurationTicks)
         {
             var winner = GetWinner();
-            if (winner != null)
+            if (winner.HasValue)
             {
-                Emit(new MatchEnded(tick, winner.Id, _matchId));
+                Emit(new MatchEnded(tick, winner.Value, _matchId));
             }
             ResetBoard(); //btw this is why functions matter, I don't care here how the board is reset, it is reset that info is enough for me
 
@@ -174,7 +182,7 @@ public class ArenaObject
             Emit(new ActionCancelled(tick, command.EntityId, nameof(MoveCommand), "Entity does not exist."));
             return false;
         }
-       if (entity.PlayerId != command.PlayerId)
+        if (entity.PlayerId != command.PlayerId)
         {
             Emit(new ActionCancelled(tick, command.EntityId, nameof(MoveCommand), "Player doesn't own entity"));
             return false;
