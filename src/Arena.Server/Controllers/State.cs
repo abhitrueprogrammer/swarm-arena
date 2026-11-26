@@ -19,7 +19,7 @@ public class StateController : ControllerBase
         {
             return NoContent();
         }
-        var renderedGrid = RenderGrid.Render(latest.Value.Grid);
+        var renderedGrid = RenderGrid.Render(latest.Grid);
 
         return Ok(renderedGrid);
 

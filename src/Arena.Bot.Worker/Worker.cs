@@ -15,20 +15,20 @@ public class Worker(ILogger<Worker> logger, IConfiguration config) : BackgroundS
         });
         var monotonicCounter = 0;
         EntityOrchestrator orchestrator = new EntityOrchestrator(playerId);
-            // maybe we can also print the full grid if match ended state is there
+        // maybe we can also print the full grid if match ended state is there
         connection.On<GridSnapshot, IReadOnlyList<Event>>(
             "OnTick",
             async (grid, events) =>
             {
+                foreach (var ended in events.OfType<MatchEnded>())
+                {
+                    Console.WriteLine($"[Match {ended.MatchId} ended at tick {ended.Tick}] Winner entity: {ended.WinnerID}");
+                }
                 foreach (var joined in events
                     .OfType<EntityJoined>()
                     .Where(joined => joined.PlayerId == playerId))
-                {        public GridSnapshot(int width, int height, IEnumerable<EntitySnapshot> entities)
-        {
-            Width = width;
-            Height = height;
-            _entities = (entities ?? Array.Empty<EntitySnapshot>()).ToList().AsReadOnly();
-        }
+                {
+                    IEntityStrategy strategy = CreateStrategy(monotonicCounter++);
 
                     orchestrator.AssignStrategy(
                         joined.EntityId,

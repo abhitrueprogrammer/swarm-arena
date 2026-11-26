@@ -23,6 +23,7 @@ public sealed record GridSnapshot
     public int Height { get; }
     public IReadOnlyList<EntitySnapshot> Entities => _entities;
 
+    // needs to be public for client to create object using serialised json. tag not needed strictly, but why not
     [JsonConstructor]
     public GridSnapshot(int width, int height, IEnumerable<EntitySnapshot> entities)
     {
