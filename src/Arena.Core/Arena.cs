@@ -17,14 +17,15 @@ public class ArenaObject
 
     private int _seed = 0;
     private const int MaxEntitiesPerPlayer = 10;
+    private int _matchDurationTicks = 1;
 
     const int RespawnTicks = 60; // number of ticks before an entity can respawn
     private readonly List<Event> _tickEvents = new();
 
     private void Emit(Event e) => _tickEvents.Add(e);
-    public ArenaObject(int? seed = null)
+    public ArenaObject(int? seed = null, int matchDurationTicks = 6000)
     {
-
+        _matchDurationTicks = matchDurationTicks;
         _seed = seed ?? new Random().Next();
         _random = new Random(_seed);
         _grid = new Grid(32, 32);
@@ -55,7 +56,7 @@ public class ArenaObject
         }
 
         // check if match ended. If yes, emit Winner event and cleanup
-        if (tick == 6000)
+        if (tick == _matchDurationTicks)
         {
             var winner = GetWinner();
             if (winner != null)

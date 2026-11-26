@@ -114,6 +114,8 @@ b
 
 **Phase 4: Persistence and leaderboard.** Add method to create player accounts and verify using jwt. Add the event channel, the persistence worker, Redis leaderboard updates, the 2-second top-5 broadcast, and match records in PostgreSQL. Add reconnect handling. The phase is done when match results and the leaderboard survive a server restart.
 
+**P4.1**: Add echo of rules on first connection to client (configurable using config.json) and powerups
+
 **Phase 5: Measure, then optimize.** Instrument tick duration (p50/p99), command queue depth, connected bots, and outbound messages per second. Load-test with 100, then 500 bots. Only then add delta encoding, MessagePack, and optional interest management, where each bot receives only entities within a radius. The phase is done when p99 tick time stays under 10 ms at your target bot count.
 
 ## Testing Strategy

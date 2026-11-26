@@ -15,6 +15,7 @@ public class Worker(ILogger<Worker> logger, IConfiguration config) : BackgroundS
         });
         var monotonicCounter = 0;
         EntityOrchestrator orchestrator = new EntityOrchestrator(playerId);
+            // maybe we can also print the full grid if match ended state is there
         connection.On<GridSnapshot, IReadOnlyList<Event>>(
             "OnTick",
             async (grid, events) =>
