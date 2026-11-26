@@ -26,8 +26,8 @@ None of this is implemented. It is explicitly still open in TODO.md:7. -->
   construct GridSnapshot when OnTick arrives (it needs a public [JsonConstructor]).
   4. Event has no [JsonDerivedType] attributes in src/Arena.Contracts/Events.cs:3-6:
   Because OnTick sends IReadOnlyList<Event>, System.Text.Json will serialize/deserialize items as
-  plain Event and drop EntityJoined properties—so events.OfType<EntityJoined>() in
-  src/Arena.Bot.Worker/Worker.cs:22-24 won't match and no strategies will get assigned.
+  plain Event anBotd drop EntityJoined properties—so events.OfType<EntityJoined>() in
+  src/Arena..Worker/Worker.cs:22-24 won't match and no strategies will get assigned.
 
   Once those 4 are fixed, run:
 

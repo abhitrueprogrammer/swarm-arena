@@ -23,8 +23,12 @@ public class Worker(ILogger<Worker> logger, IConfiguration config) : BackgroundS
                 foreach (var joined in events
                     .OfType<EntityJoined>()
                     .Where(joined => joined.PlayerId == playerId))
-                {
-                    IEntityStrategy strategy = CreateStrategy(monotonicCounter++);
+                {        public GridSnapshot(int width, int height, IEnumerable<EntitySnapshot> entities)
+        {
+            Width = width;
+            Height = height;
+            _entities = (entities ?? Array.Empty<EntitySnapshot>()).ToList().AsReadOnly();
+        }
 
                     orchestrator.AssignStrategy(
                         joined.EntityId,

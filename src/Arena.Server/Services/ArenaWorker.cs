@@ -10,7 +10,8 @@ using Microsoft.AspNetCore.Mvc;
 public sealed class ArenaWorker(
 [FromServices] ChannelReader<Command> commandReader,
 [FromServices] ArenaObject arenaState,
-[FromServices] ChannelWriter<ArenaPublication> publicationWriter
+[FromServices] ChannelWriter<ArenaPublication> publicationWriter,
+[FromServices] ArenaStateStore ArenaStore
 ) : BackgroundService
 {
 
@@ -29,10 +30,12 @@ public sealed class ArenaWorker(
             }
             var collapsedCommands = TickCommands.Collapse(commands);
             var res = arenaState.Step(collapsedCommands);
-            publicationWriter.TryWrite(new ArenaPublication(
+            var publication = new ArenaPublication(
                 res.Grid,
                 res.Events
-            ));
+            );
+            publicationWriter.TryWrite(publication);
+            ArenaStore.Set(publication);       
             // logger.LogInformation("Arena Worker running at: {time}", DateTimeOffset.Now);
         }
 

@@ -19,7 +19,7 @@ builder.Services.AddSingleton(
 
 // One shared mutable arena instance.
 builder.Services.AddSingleton<ArenaObject>();
-
+builder.Services.AddHostedService<ArenaBroadcaster>();
 
 builder.Services.AddHostedService<ArenaWorker>();
 builder.Services

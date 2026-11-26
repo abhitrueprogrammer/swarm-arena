@@ -1,5 +1,20 @@
 
+using System.Text.Json.Serialization;
 
+//needed for serialiser to knokw type of Event 
+[JsonPolymorphic]
+[JsonDerivedType(typeof(MatchStarted), "matchStarted")]
+[JsonDerivedType(typeof(MatchEnded), "matchEnded")]
+[JsonDerivedType(typeof(EntityJoined), "entityJoined")]
+[JsonDerivedType(typeof(EntityRemoved), "entityRemoved")]
+[JsonDerivedType(typeof(EntityRespawned), "entityRespawned")]
+[JsonDerivedType(typeof(EntityDeathEvent), "entityDeath")]
+[JsonDerivedType(typeof(EntityHitEvent), "entityHit")]
+[JsonDerivedType(typeof(ActionCancelled), "actionCancelled")]
+[JsonDerivedType(typeof(PowerUpSpawned), "powerUpSpawned")]
+[JsonDerivedType(typeof(PowerUpPicked), "powerUpPicked")]
+[JsonDerivedType(typeof(Kill), "kill")]
+[JsonDerivedType(typeof(Respawn), "respawn")]
 public record Event
 {
     public int Tick { get; init; }

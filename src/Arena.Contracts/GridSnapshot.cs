@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Arena.Contracts;
 
 public sealed record EntitySnapshot(
@@ -11,6 +13,8 @@ public sealed record EntitySnapshot(
     int Health,
     int AttackPower);
 
+
+
 public sealed record GridSnapshot
 {
     private readonly IReadOnlyList<EntitySnapshot> _entities;
@@ -19,11 +23,12 @@ public sealed record GridSnapshot
     public int Height { get; }
     public IReadOnlyList<EntitySnapshot> Entities => _entities;
 
-    internal GridSnapshot(int width, int height, IEnumerable<EntitySnapshot> entities)
+    [JsonConstructor]
+    public GridSnapshot(int width, int height, IEnumerable<EntitySnapshot> entities)
     {
         Width = width;
         Height = height;
-        _entities = entities.ToList().AsReadOnly();
+        _entities = (entities ?? Array.Empty<EntitySnapshot>()).ToList().AsReadOnly();
     }
 
     public EntitySnapshot? GetEntityAt(int x, int y)

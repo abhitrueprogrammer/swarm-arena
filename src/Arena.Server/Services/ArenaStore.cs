@@ -4,9 +4,9 @@ public sealed class ArenaStateStore
 {
     private readonly Lock _lock = new();
 
-    private (GridSnapshot Grid, IReadOnlyList<Event> Events)? _latest;
+    private ArenaPublication? _latest;
 
-    public void Set((GridSnapshot Grid, IReadOnlyList<Event> Events) result)
+    public void Set(ArenaPublication result)
     {
         lock (_lock)
         {
@@ -14,7 +14,7 @@ public sealed class ArenaStateStore
         }
     }
 
-    public (GridSnapshot Grid, IReadOnlyList<Event> Events)? Get()
+    public ArenaPublication? Get()
     {
         lock (_lock)
         {
