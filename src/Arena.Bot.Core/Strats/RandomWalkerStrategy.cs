@@ -1,7 +1,7 @@
 using Arena.Bot.Core;
 using Arena.Contracts;
 
-class RandomWalkerStrategy : IEntityStrategy
+public class RandomWalkerStrategy : IEntityStrategy
 {
     private static readonly Random _random = new();
 

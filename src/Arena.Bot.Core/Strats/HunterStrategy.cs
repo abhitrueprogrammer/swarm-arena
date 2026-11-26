@@ -2,7 +2,7 @@
 using Arena.Bot.Core;
 using Arena.Contracts;
 
-class HunterStrategy : IEntityStrategy
+public class HunterStrategy : IEntityStrategy
 {
     public BotDecision Decide(EntitySnapshot entity, EntityContext context)
     {
