@@ -1,12 +1,30 @@
+using System.Security.Claims;
 using System.Text.Json.Serialization;
 using System.Threading.Channels;
 using Arena.Contracts;
 using Arena.Core;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
 var commandChannel = Channel.CreateUnbounded<Command>();
 builder.Services.AddSignalR();
+//register for auth by m$ id
+builder.Services.AddDbContext<AppDbContext>(opt =>
+    opt.UseSqlite(builder.Configuration.GetConnectionString("Default")));
+
+builder.Services.AddAuthorization();
+
+builder.Services
+    .AddIdentityApiEndpoints<AppUser>(opt =>
+    {
+        opt.Password.RequiredLength = 8;
+        opt.User.RequireUniqueEmail = true;
+        opt.Lockout.MaxFailedAccessAttempts = 5;
+    })
+    .AddEntityFrameworkStores<AppDbContext>();
+
+
 builder.Services.AddSingleton(commandChannel);
 builder.Services.AddSingleton<ArenaStateStore>();
 // Register the channel reader used by ArenaWorker.
@@ -44,7 +62,16 @@ builder.Services.AddSingleton(publicationChannel.Writer);
 builder.Services.AddSingleton(publicationChannel.Reader);
 var app = builder.Build();
 
-app.MapGet("/", () => "Hello World!");
+app.MapGet("/ping", () => "pong");
 app.MapControllers();
 app.MapHub<ArenaHub>("/ArenaHub");
+
+app.UseAuthentication(); //used to get user
+app.UseAuthorization(); // used to know if the user is allowed here
+
+app.MapIdentityApi<AppUser>();
+
+app.MapGet("/me", (ClaimsPrincipal user) => user.Identity?.Name)
+   .RequireAuthorization();
+   
 app.Run();

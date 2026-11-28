@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 public class AppUser : IdentityUser
 {
-    public string? DisplayName { get; set; }
+    //will add extra properties if needed
 }
 
 public class AppDbContext : IdentityDbContext<AppUser>
