@@ -13,7 +13,7 @@ public class StateController : ControllerBase
     public ActionResult<string> Get(
         [FromServices] ArenaStateStore arenaStateStore
     )
-    {
+    {;
         var latest = arenaStateStore.Get();
         if (latest is null)
         {

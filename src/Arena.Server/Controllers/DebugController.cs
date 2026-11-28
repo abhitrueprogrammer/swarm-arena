@@ -14,7 +14,7 @@ public sealed class DebugController(
     public IActionResult Enqueue(DebugCommandRequest request)
     {
         if (!environment.IsDevelopment())
-        {
+        {;
             return NotFound();
         }
 
