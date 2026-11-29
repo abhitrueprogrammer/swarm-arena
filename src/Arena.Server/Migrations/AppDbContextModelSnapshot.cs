@@ -58,6 +58,9 @@ namespace Arena.Server.Migrations
                     b.Property<bool>("PhoneNumberConfirmed")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("TEXT");
 
@@ -76,6 +79,9 @@ namespace Arena.Server.Migrations
                     b.HasIndex("NormalizedUserName")
                         .IsUnique()
                         .HasDatabaseName("UserNameIndex");
+
+                    b.HasIndex("PlayerId")
+                        .IsUnique();
 
                     b.ToTable("AspNetUsers", (string)null);
                 });

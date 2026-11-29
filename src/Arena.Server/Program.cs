@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using System.Threading.Channels;
 using Arena.Contracts;
 using Arena.Core;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -14,6 +15,9 @@ builder.Services.AddDbContext<AppDbContext>(opt =>
     opt.UseSqlite(builder.Configuration.GetConnectionString("Default")));
 
 builder.Services.AddAuthorization();
+builder.Services.AddScoped<
+    IUserClaimsPrincipalFactory<AppUser>,
+     AppUserClaimsPrincipalFactory>();
 
 builder.Services
     .AddIdentityApiEndpoints<AppUser>(opt =>
@@ -62,16 +66,22 @@ builder.Services.AddSingleton(publicationChannel.Writer);
 builder.Services.AddSingleton(publicationChannel.Reader);
 var app = builder.Build();
 
+app.UseAuthentication(); //used to get user
+app.UseAuthorization(); // used to know if the user is allowed here
+
 app.MapGet("/ping", () => "pong");
 app.MapControllers();
 app.MapHub<ArenaHub>("/ArenaHub");
 
-app.UseAuthentication(); //used to get user
-app.UseAuthorization(); // used to know if the user is allowed here
 
 app.MapIdentityApi<AppUser>();
 
-app.MapGet("/me", (ClaimsPrincipal user) => user.Identity?.Name)
-   .RequireAuthorization();
-   
+app.MapGet("/me", (ClaimsPrincipal user) =>
+    new
+    {
+        username = user.Identity?.Name,
+        playerId = int.Parse(user.FindFirstValue("player_id")!)
+    })
+.RequireAuthorization();  
+
 app.Run();

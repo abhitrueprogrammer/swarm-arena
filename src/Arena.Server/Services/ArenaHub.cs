@@ -1,8 +1,11 @@
+using System.Security.Claims;
 using System.Threading.Channels;
 using Arena.Contracts;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 
 // sanitise input from clients to prevent injection attacks
+[Authorize]
 public sealed class ArenaHub(
     ChannelWriter<Command> commandWriter,
     ILogger<ArenaHub> logger
@@ -96,11 +99,8 @@ public sealed class ArenaHub(
     // later auth will provide
     private int? GetPlayerId()
     {
-        var value = Context.GetHttpContext()?
-            .Request.Query["playerId"]
-            .ToString();
-
-        return int.TryParse(value, out var playerId)
+        var value = Context.User?.FindFirstValue("player_id");
+        return int.TryParse(value, out var playerId) && playerId > 0
             ? playerId
             : null;
     }
