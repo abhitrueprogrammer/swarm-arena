@@ -26,7 +26,8 @@ builder.Services
         opt.User.RequireUniqueEmail = true;
         opt.Lockout.MaxFailedAccessAttempts = 5;
     })
-    .AddEntityFrameworkStores<AppDbContext>();
+    .AddEntityFrameworkStores<AppDbContext>()
+    .AddUserManager<AppUserManager>();
 
 
 builder.Services.AddSingleton(commandChannel);
