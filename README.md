@@ -19,13 +19,20 @@ with them.
 ```bash
    dotnet restore
 ```
-
+Migrate DB
+```
+dotnet ef database update
+```
 1. How to run server:
 
 `dotnet run --project src/Arena.Server`
 
+## Play game: 
 2. Run your client:
-  `dotnet run --project src/Arena.Bot.Worker -- --PlayerId=1`
+  `dotnet run --project src/Arena.Bot.Worker -- --Auth:Email=bot2@arena.local --Auth:Password=Passw0rd!`
+
+## Debug:
+
 2. Join player with:
 ```bash
 curl -X POST http://localhost:5030/api/debug/commands \
