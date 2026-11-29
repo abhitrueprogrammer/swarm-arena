@@ -90,20 +90,25 @@ public class Worker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        int playerId = config.GetValue("PlayerId", 1);
-        string serverUrl = config["ServerUrl"] ?? "http://localhost:5030";
-        string hubUrl = $"{serverUrl.TrimEnd('/')}/ArenaHub?playerId={playerId}";
+        string serverUrl = (config["ServerUrl"] ?? "http://localhost:5030").TrimEnd('/');
+        string email = config["Auth:Email"] ?? "bot1@arena.local";
+        string password = config["Auth:Password"] ?? "Passw0rd!";
+        string hubUrl = $"{serverUrl}/ArenaHub";
+
+        using var http = new HttpClient { BaseAddress = new Uri(serverUrl) };
+        var auth = new BotAuth(http, email, password);
+        int playerId = await auth.GetPlayerIdAsync(stoppingToken);
 
         var signalRLogLevel = config.GetValue("SignalRLogLevel", LogLevel.Warning);
         var connection = new HubConnectionBuilder()
-                .WithUrl(hubUrl)
-                .ConfigureLogging(logging =>
-                {
-                    logging.AddConsole();
-                    logging.SetMinimumLevel(signalRLogLevel);
-                })
-                .WithAutomaticReconnect()
-                .Build();
+            .WithUrl(hubUrl, o => o.AccessTokenProvider = () => auth.GetTokenAsync(stoppingToken))
+            .ConfigureLogging(logging =>
+            {
+                logging.AddConsole();
+                logging.SetMinimumLevel(signalRLogLevel);
+            })
+            .WithAutomaticReconnect()
+            .Build();
 
         connection.Closed += error =>
         {
