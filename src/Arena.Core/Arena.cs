@@ -29,7 +29,7 @@ public class ArenaObject
         _seed = seed ?? new Random().Next();
         _random = new Random(_seed);
         _grid = new Grid(32, 32);
-        Emit(new MatchStarted(_seed, ++_matchId));
+        Emit(new MatchStarted(_seed, _matchId));
     }
 
     public int? GetWinner()
@@ -67,10 +67,7 @@ public class ArenaObject
         if (tick == _matchDurationTicks)
         {
             var winner = GetWinner();
-            if (winner.HasValue)
-            {
-                Emit(new MatchEnded(tick, winner.Value, _matchId));
-            }
+            Emit(new MatchEnded(tick, winner ?? 0 , _matchId));
             ResetBoard(); //btw this is why functions matter, I don't care here how the board is reset, it is reset that info is enough for me
 
         }
@@ -150,7 +147,6 @@ public class ArenaObject
     public void ResetBoard()
     {
         tick = 0;
-        _matchId++;
 
         _grid.Reset();
         foreach (var entity in _entities)
