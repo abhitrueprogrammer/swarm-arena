@@ -52,9 +52,15 @@ builder.Services
         options.JsonSerializerOptions.Converters.Add(
             new JsonStringEnumConverter()); //needed to convert Right to 1,2,3,4
     });
-
-var publicationChannel =
-    Channel.CreateBounded<ArenaPublication>(
+var eventPublicationChannel =
+    Channel.CreateUnbounded<IReadOnlyList<Event>>(
+        new UnboundedChannelOptions()
+        {
+            SingleWriter = true,
+            SingleReader = true
+        });
+var gridPublicationChannel =
+    Channel.CreateBounded<GridSnapshot>(
         new BoundedChannelOptions(1)
         {
             FullMode = BoundedChannelFullMode.DropOldest,
@@ -63,8 +69,10 @@ var publicationChannel =
         });
 // channel with cap 1
 
-builder.Services.AddSingleton(publicationChannel.Writer);
-builder.Services.AddSingleton(publicationChannel.Reader);
+builder.Services.AddSingleton(gridPublicationChannel.Writer);
+builder.Services.AddSingleton(gridPublicationChannel.Reader);
+builder.Services.AddSingleton(eventPublicationChannel.Writer);
+builder.Services.AddSingleton(eventPublicationChannel.Reader);
 var app = builder.Build();
 
 app.UseAuthentication(); //used to get user
