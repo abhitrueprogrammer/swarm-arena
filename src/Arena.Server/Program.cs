@@ -68,13 +68,30 @@ var gridPublicationChannel =
             SingleReader = true
         });
 // channel with cap 1
+var persistenceEventChannel =
+    Channel.CreateUnbounded<IReadOnlyList<Event>>(
+        new UnboundedChannelOptions
+        {
+            SingleWriter = true,
+            SingleReader = true
+        });
 
+builder.Services.AddKeyedSingleton("broadcast", eventPublicationChannel.Writer);
+builder.Services.AddKeyedSingleton("broadcast", eventPublicationChannel.Reader);
+builder.Services.AddKeyedSingleton("persistence", persistenceEventChannel.Writer);
+builder.Services.AddKeyedSingleton("persistence", persistenceEventChannel.Reader);
+
+builder.Services.AddHostedService<PersistenceWorker>();
 builder.Services.AddSingleton(gridPublicationChannel.Writer);
 builder.Services.AddSingleton(gridPublicationChannel.Reader);
-builder.Services.AddSingleton(eventPublicationChannel.Writer);
-builder.Services.AddSingleton(eventPublicationChannel.Reader);
 var app = builder.Build();
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
+    await db.Database.MigrateAsync();
+    await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;");
+}
 app.UseAuthentication(); //used to get user
 app.UseAuthorization(); // used to know if the user is allowed here
 

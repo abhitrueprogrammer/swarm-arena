@@ -11,7 +11,9 @@ public sealed class ArenaWorker(
 [FromServices] ChannelReader<Command> commandReader,
 [FromServices] ArenaObject arenaState,
 [FromServices] ChannelWriter<GridSnapshot> gridPublicationWriter,
-[FromServices] ChannelWriter<IReadOnlyList<Event>> eventPublicationWriter,
+[FromKeyedServices("persistence")] ChannelWriter<IReadOnlyList<Event>> persistenceEventWriter,
+    [FromKeyedServices("broadcast")] ChannelWriter<IReadOnlyList<Event>> broadcastEventReader,
+
 [FromServices] ArenaStateStore ArenaStore
 ) : BackgroundService
 {
@@ -35,8 +37,13 @@ public sealed class ArenaWorker(
                 res.Grid,
                 res.Events
             );
+            if (res.Events.Count > 0)
+            {
+                broadcastEventReader.TryWrite(res.Events);
+                persistenceEventWriter.TryWrite(res.Events);
+            }
+
             gridPublicationWriter.TryWrite(publication.Grid);
-            eventPublicationWriter.TryWrite(publication.Events);
             ArenaStore.Set(publication);
             // logger.LogInformation("Arena Worker running at: {time}", DateTimeOffset.Now);
         }

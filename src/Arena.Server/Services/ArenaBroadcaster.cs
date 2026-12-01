@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.SignalR;
 
 public class ArenaBroadcaster(
     ChannelReader<GridSnapshot> gridPublicationReader,
-    ChannelReader<IReadOnlyList<Event>> eventPublicationReader,
+    [FromKeyedServices("broadcast")] ChannelReader<IReadOnlyList<Event>> eventPublicationReader,
     IHubContext<ArenaHub, IArenaClient> hubContext
 ) : BackgroundService
 {
