@@ -12,6 +12,12 @@ public class Worker(
 
     async Task StartAsync(HubConnection connection, int playerId, CancellationToken stoppingToken)
     {
+        connection.On<LeaderboardEntry[]>("OnLeaderboard", top5 =>
+        {
+            var summary = string.Join(", ", top5.Select(e => $"P{e.PlayerId}:{e.Kills}"));
+            Console.WriteLine($"[leaderboard] {summary}");
+        });
+
         connection.On<string>("ReceiveMessage", message =>
         {
             Console.WriteLine($"[server] {message}");
