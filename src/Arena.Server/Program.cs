@@ -45,8 +45,12 @@ builder.Services.AddSingleton(
     commandChannel.Writer);
 
 // One shared mutable arena instance.
+
 builder.Services.AddSingleton<ArenaObject>();
+
+// boardcasters
 builder.Services.AddHostedService<ArenaBroadcaster>();
+builder.Services.AddHostedService<LeaderboardBroadcaster>();
 
 builder.Services.AddHostedService<ArenaWorker>();
 builder.Services
