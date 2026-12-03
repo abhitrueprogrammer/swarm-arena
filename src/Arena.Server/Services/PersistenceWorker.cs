@@ -12,6 +12,7 @@ public sealed class PersistenceWorker(
     private readonly Guid _serverRunId = Guid.NewGuid();
     private readonly Dictionary<int, (int Kills, int Deaths)> _matchStats = new();
     private readonly List<KillEventRecord> _pendingKills = new();
+    // concurrent matches
     private int? _currentDbMatchId;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -60,7 +61,7 @@ public sealed class PersistenceWorker(
             .OrderByDescending(m => m.Id)
             .Select(m => (int?)m.Id)
             .FirstOrDefaultAsync(ct);
-
+// activeMatchId stays an int? inside the block, so every time you need the number you'd have to write activeMatchId.Value. Pass it straight to a method expecting int and the compiler yells.is int matchId just hands you a clean, non-nullable int to use. It's purely a convenience thing: fewer .Values, and the variable name says "this definitely has a value now."
         if (activeMatchId is int matchId)
         {
             var matchTotals = await db.Set<KillEventRecord>()
@@ -161,8 +162,6 @@ public sealed class PersistenceWorker(
                     await using var scope = scopeFactory.CreateAsyncScope();
                     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-                    if (_pendingKills.Count > 0)
-                        db.Set<KillEventRecord>().AddRange(_pendingKills);
 
                     var match = await db.Set<MatchRecord>().FindAsync([matchId], ct);
                     if (match is not null && match.Status != MatchStatus.Completed)
@@ -183,10 +182,11 @@ public sealed class PersistenceWorker(
                             });
                         }
                     }
-
+                    await db.Set<KillEventRecord>().Where(k => k.MatchId == matchId).ExecuteDeleteAsync(ct);
+                    
                     await db.SaveChangesAsync(ct);
                     _pendingKills.Clear();
-                    await redisDb.KeyExpireAsync($"leaderboard:match:{matchId}", TimeSpan.FromHours(1));
+                    await redisDb.KeyDeleteAsync($"leaderboard:match:{matchId}");
 
                     _matchStats.Clear();
                     _currentDbMatchId = null;
