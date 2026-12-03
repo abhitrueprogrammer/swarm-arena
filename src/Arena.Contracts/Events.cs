@@ -24,13 +24,16 @@ public record EntityDeathEvent : Event
 {
     public int VictimID { get; init; }
     public int[]? KillerIDs { get; init; }
+    public int VictimPlayerId { get; init; }
+    public int[]? KillerPlayerIds { get; init; }
 
-
-    public EntityDeathEvent(int tick, int victimId, int[]? killerIds)
+    public EntityDeathEvent(int tick, int victimId, int[]? killerIds, int victimPlayerId, int[]? killerPlayerIds)
     {
         Tick = tick;
         VictimID = victimId;
         KillerIDs = killerIds;
+        VictimPlayerId = victimPlayerId;
+        KillerPlayerIds = killerPlayerIds;
     }
 }
 
@@ -149,13 +152,18 @@ public record EntityHitEvent : Event
 {
     public int AttackerId { get; init; }
     public int VictimId { get; init; }
+
+    public int AttackerPlayerId { get; init; }
+    public int VictimPlayerId { get; init; }
     public int Damage { get; init; }
 
-    public EntityHitEvent(int tick, int attackerId, int victimId, int damage)
+    public EntityHitEvent(int tick, int attackerId, int victimId, int damage, int attackerPlayerId, int victimPlayerId)
     {
         Tick = tick;
         AttackerId = attackerId;
         VictimId = victimId;
         Damage = damage;
+        AttackerPlayerId = attackerPlayerId;
+        VictimPlayerId = victimPlayerId;
     }
 }

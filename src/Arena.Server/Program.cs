@@ -5,6 +5,7 @@ using Arena.Contracts;
 using Arena.Core;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using StackExchange.Redis;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -29,6 +30,9 @@ builder.Services
     .AddEntityFrameworkStores<AppDbContext>()
     .AddUserManager<AppUserManager>();
 
+
+   builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
+       ConnectionMultiplexer.Connect(builder.Configuration.GetConnectionString("Redis")!));
 
 builder.Services.AddSingleton(commandChannel);
 builder.Services.AddSingleton<ArenaStateStore>();
@@ -88,10 +92,10 @@ var app = builder.Build();
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
     await db.Database.MigrateAsync();
     await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;");
 }
+
 app.UseAuthentication(); //used to get user
 app.UseAuthorization(); // used to know if the user is allowed here
 

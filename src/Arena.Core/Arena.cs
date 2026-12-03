@@ -312,14 +312,17 @@ public class ArenaObject
             _grid.Remove(entity);
             entity.MarkDead(tick);
             List<int> attackerID = new List<int>();
+            List<int> attackerPlayerIDs = new List<int>();
             foreach (EntityHitEvent entityHitEvent in _tickEvents.OfType<EntityHitEvent>().ToArray())
             {
                 if (entityHitEvent.VictimId == entity.Id)
                 {
                     attackerID.Add(entityHitEvent.AttackerId);
+                    attackerPlayerIDs.Add(entityHitEvent.AttackerPlayerId);
+
                 }
             }
-            Emit(new EntityDeathEvent(tick, entity.Id, attackerID.ToArray()));
+            Emit(new EntityDeathEvent(tick, entity.Id, attackerID.ToArray(), entity.PlayerId, attackerPlayerIDs.ToArray()));
 
         }
     }
@@ -399,7 +402,7 @@ public class ArenaObject
         {
             Console.WriteLine($"Entity {attacker.Id} attacked Entity {target.Id}. Target's health is now {target.Health}.");
         }
-        Emit(new EntityHitEvent(tick, attacker.Id, target.Id, attacker.AttackPower));
+        Emit(new EntityHitEvent(tick, attacker.Id, target.Id, attacker.AttackPower, attacker.PlayerId, target.PlayerId));
 
     }
 

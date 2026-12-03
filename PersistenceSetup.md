@@ -6,21 +6,19 @@ This guide covers finishing **Phase 4** of `ROADMAP.md` using **SQLite** (perman
 
 ## Current State in This Repo
 
-Parts of the event pipeline are already wired up:
+Already done:
 
-- **`src/Arena.Server/Program.cs`** creates `persistenceEventChannel` (keyed `"persistence"`) and registers `PersistenceWorker` as a hosted service.
-- **`src/Arena.Server/Services/ArenaBroadcaster.cs`** reads from the `"broadcast"` channel.
-- **`src/Arena.Server/Services/ArenaWorker.cs`** already writes tick events to both the broadcast and persistence channels.
-- **`src/Arena.Server/Services/PersistenceWorker.cs`** exists as a skeleton, calling an unimplemented `PersistEventsAsync(...)`.
-- **`src/Arena.Server/db/Data.cs`** already defines `AppUser` (with a unique `PlayerId`) and `AppDbContext` on SQLite (`app.db`).
+- **`src/Arena.Server/Services/ArenaWorker.cs`** writes tick events to the `"persistence"` and `"broadcast"` channels.
+- **`src/Arena.Contracts/Events.cs` & `src/Arena.Core/Arena.cs`** already include `VictimPlayerId` and `KillerPlayerIds` on `EntityDeathEvent`, so `PersistenceWorker` does **not** need an `EntityId` → `PlayerId` lookup map.
+- **`src/Arena.Server/db/Entities/` & `src/Arena.Server/db/Data.cs`** define `MatchRecord`, `MatchParticipant`, `KillEventRecord`, `MatchStatus`, and their `OnModelCreating` configuration.
+- **`src/Arena.Server/Migrations/20261201113756_AddMatchHistory.cs`** is generated, and `src/Arena.Server/Program.cs` runs `MigrateAsync()` and `PRAGMA journal_mode=WAL;` on startup.
+- **`docker-compose.yml`**, **`src/Arena.Server/appsettings.Development.json`**, **`src/Arena.Server/Arena.Server.csproj`**, and **`src/Arena.Server/Program.cs`** already have Redis (`StackExchange.Redis` + `IConnectionMultiplexer`) configured.
 
 What is **not** finished yet:
 
-1. **Typo in `src/Arena.Server/Services/ArenaWorker.cs`**: line 14 injects `[FromKeyedServices("persistance")]` instead of `"persistence"`, which will fail at startup.
-2. **Database tables & migration**: `AppDbContext` only has Identity tables (`AspNetUsers`, etc.)—no `matches`, `match_participants`, or `kill_events` tables yet.
-3. **Redis**: not added to Docker Compose, `appsettings.Development.json`, `Program.cs`, or `Arena.Server.csproj` yet.
-4. **`PersistenceWorker` logic**: `PersistEventsAsync` and startup Redis rehydration are not implemented yet.
-5. **Leaderboard broadcast**: `IArenaClient` does not have `OnLeaderboard` yet, and there is no 2-second broadcaster service.
+1. **`AppDbContext` `DbSet` properties**: `src/Arena.Server/db/Data.cs` does not expose `Matches`, `MatchParticipants`, or `KillEvents` `DbSet`s yet.
+2. **`PersistenceWorker` logic**: `src/Arena.Server/Services/PersistenceWorker.cs` is still a skeleton (`PersistEventsAsync` and startup Redis rehydration are not implemented).
+3. **Leaderboard broadcast**: `src/Arena.Contracts/IArenaClient.cs` does not have `OnLeaderboard` yet, and `LeaderboardBroadcaster` does not exist yet.
 
 ---
 
@@ -35,89 +33,16 @@ ArenaWorker (20 Hz)
                        └──► LeaderboardBroadcaster (every 2s) ──► SignalR OnLeaderboard(top5)
 ```
 
-- **SQLite** stores permanent history. You keep using the same `app.db` file that already holds `AspNetUsers`.
-- **Redis** stores `leaderboard:global` and `leaderboard:match:{id}` as sorted sets for fast top-5 reads. If Redis is ever wiped or restarted, `PersistenceWorker` rebuilds it from SQLite on startup.
+- **SQLite** stores permanent history in `app.db` alongside `AspNetUsers`.
+- **Redis** stores `leaderboard:global` and `leaderboard:match:{id}` as sorted sets for fast top-5 reads. If Redis is wiped or restarted, `PersistenceWorker` rebuilds it from SQLite on startup.
 
 ---
 
-## 1. Fix the Typo in `src/Arena.Server/Services/ArenaWorker.cs`
+## 1. Expose `DbSet` Properties on `AppDbContext` (`src/Arena.Server/db/Data.cs`)
 
-Change `"persistance"` to `"persistence"` on line 14 so it matches `Program.cs`:
-
-```csharp
-[FromKeyedServices("persistence")] ChannelWriter<IReadOnlyList<Event>> persistenceEventWriter,
-```
-
----
-
-## 2. Add Match & Kill History Tables (`src/Arena.Server/db/Data.cs`)
-
-Add three tables to your existing `AppDbContext`—all linked to `AppUser.PlayerId`:
-
-| Table | Purpose |
-|---|---|
-| `matches` | One row per match (`Id`, `ServerRunId`, `ArenaMatchId`, `Seed`, `WinnerPlayerId`, `Status`, `StartedAt`, `EndedAt`). |
-| `match_participants` | Final `Kills` and `Deaths` per `(MatchId, PlayerId)`. Winner is stored only on `matches.WinnerPlayerId`. |
-| `kill_events` | Individual kill rows (`MatchId`, `Tick`, `KillerPlayerId`, `VictimPlayerId`) so an in-progress match leaderboard can also be rebuilt after a crash. |
-
-### Key design choices:
-- **`(ServerRunId, ArenaMatchId)` unique index:** `ArenaObject` resets its internal `_matchId` counter to `0` on every server restart, so `ArenaMatchId` alone repeats across restarts. Pairing it with a per-run `Guid ServerRunId` prevents duplicate matches within a run without colliding across restarts.
-- **Single source of truth for winner:** Only `matches.WinnerPlayerId` stores the winner (`null` when `MatchEnded.WinnerID == 0` so the FK to `AppUser.PlayerId` stays valid). `MatchParticipant` omits `IsWinner` so the two can't disagree.
-- **Kills & deaths consistency:** `KillEvents` is the authoritative log of credited kills; `MatchParticipants` is the authoritative per-match summary (including `Deaths`). On `MatchEnded`, remaining kills and `MatchParticipants` are saved in the same `AppDbContext` transaction.
-- **No `player_stats` table:** Redis handles global leaderboard queries, and SQLite can sum `match_participants` whenever Redis needs to be rebuilt.
-
-Update `src/Arena.Server/db/Data.cs`:
+Add the three `DbSet` properties to `AppDbContext` so `PersistenceWorker` can query and write the match history tables:
 
 ```csharp
-using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore;
-
-public class AppUser : IdentityUser
-{
-    public int PlayerId { get; set; }
-}
-
-public enum MatchStatus
-{
-    InProgress,
-    Completed,
-    Aborted
-}
-
-public class MatchRecord
-{
-    public int Id { get; set; }
-    public Guid ServerRunId { get; set; }
-    public int ArenaMatchId { get; set; }
-    public int Seed { get; set; }
-    public int? WinnerPlayerId { get; set; }
-    public MatchStatus Status { get; set; } = MatchStatus.InProgress;
-    public int? EndTick { get; set; }
-    public DateTimeOffset StartedAt { get; set; }
-    public DateTimeOffset? EndedAt { get; set; }
-}
-
-public class MatchParticipant
-{
-    public int MatchId { get; set; }
-    public int PlayerId { get; set; }
-    public int Kills { get; set; }
-    public int Deaths { get; set; }
-}
-
-public class KillEventRecord
-{
-    public int Id { get; set; }
-    public int MatchId { get; set; }
-    public int Tick { get; set; }
-    public int KillerPlayerId { get; set; }
-    public int VictimPlayerId { get; set; }
-    public int KillerEntityId { get; set; }
-    public int VictimEntityId { get; set; }
-    public DateTimeOffset CreatedAt { get; set; }
-}
-
 public class AppDbContext : IdentityDbContext<AppUser>
 {
     public DbSet<MatchRecord> Matches => Set<MatchRecord>();
@@ -125,151 +50,20 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<KillEventRecord> KillEvents => Set<KillEventRecord>();
 
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
-
-    protected override void OnModelCreating(ModelBuilder builder)
-    {
-        base.OnModelCreating(builder);
-
-        builder.Entity<AppUser>()
-            .HasIndex(u => u.PlayerId)
-            .IsUnique();
-
-        builder.Entity<MatchRecord>(e =>
-        {
-            e.ToTable("matches");
-            e.Property(m => m.Status).HasConversion<string>();
-            e.HasIndex(m => new { m.ServerRunId, m.ArenaMatchId }).IsUnique();
-            e.HasIndex(m => new { m.Status, m.StartedAt });
-            e.HasOne<AppUser>()
-                .WithMany()
-                .HasForeignKey(m => m.WinnerPlayerId)
-                .HasPrincipalKey(u => u.PlayerId)
-                .OnDelete(DeleteBehavior.Restrict);
-        });
-
-        builder.Entity<MatchParticipant>(e =>
-        {
-            e.ToTable("match_participants");
-            e.HasKey(p => new { p.MatchId, p.PlayerId });
-            e.HasIndex(p => p.PlayerId);
-            e.HasOne<MatchRecord>()
-                .WithMany()
-                .HasForeignKey(p => p.MatchId)
-                .OnDelete(DeleteBehavior.Cascade);
-            e.HasOne<AppUser>()
-                .WithMany()
-                .HasForeignKey(p => p.PlayerId)
-                .HasPrincipalKey(u => u.PlayerId)
-                .OnDelete(DeleteBehavior.Restrict);
-        });
-
-        builder.Entity<KillEventRecord>(e =>
-        {
-            e.ToTable("kill_events");
-            e.HasIndex(k => new { k.MatchId, k.Tick });
-            e.HasIndex(k => k.KillerPlayerId);
-            e.HasIndex(k => k.VictimPlayerId);
-            e.HasOne<MatchRecord>()
-                .WithMany()
-                .HasForeignKey(k => k.MatchId)
-                .OnDelete(DeleteBehavior.Cascade);
-            e.HasOne<AppUser>()
-                .WithMany()
-                .HasForeignKey(k => k.KillerPlayerId)
-                .HasPrincipalKey(u => u.PlayerId)
-                .OnDelete(DeleteBehavior.Restrict);
-            e.HasOne<AppUser>()
-                .WithMany()
-                .HasForeignKey(k => k.VictimPlayerId)
-                .HasPrincipalKey(u => u.PlayerId)
-                .OnDelete(DeleteBehavior.Restrict);
-        });
-    }
+    ...
 }
 ```
 
-### Enable SQLite WAL Mode
-SQLite allows only one writer at a time. Enabling WAL mode (`journal_mode=WAL`) lets HTTP requests read while `PersistenceWorker` writes, avoiding `SQLITE_BUSY` errors.
-
-In `src/Arena.Server/Program.cs` (after `var app = builder.Build();`), run the pragmas once on startup:
-
-```csharp
-using (var scope = app.Services.CreateScope())
-{
-    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;");
-}
-```
-
-Create and apply the migration:
-
-```powershell
-dotnet ef migrations add AddMatchHistory --project src/Arena.Server
-dotnet ef database update --project src/Arena.Server
-```
+*(Optional)* In `src/Arena.Server/Program.cs`, you can also include `PRAGMA busy_timeout=5000;` alongside `PRAGMA journal_mode=WAL;` to prevent `SQLITE_BUSY` errors under concurrent reads/writes.
 
 ---
 
-## 3. Add Local Redis
+## 2. Implement `PersistenceWorker` (`src/Arena.Server/Services/PersistenceWorker.cs`)
 
-1. **Create `docker-compose.yml` at the repo root:**
-
-   ```yaml
-   services:
-     redis:
-       image: redis:7-alpine
-       ports:
-         - "6379:6379"
-       volumes:
-         - redisdata:/data
-       command: ["redis-server", "--appendonly", "yes"]
-
-   volumes:
-     redisdata:
-   ```
-
-   Start Redis:
-   ```powershell
-   docker compose up -d
-   ```
-
-2. **Add the Redis connection string in `src/Arena.Server/appsettings.Development.json`:**
-
-   ```json
-   {
-     "ConnectionStrings": {
-       "Default": "Data Source=app.db",
-       "Redis": "localhost:6379"
-     }
-   }
-   ```
-
-3. **Install `StackExchange.Redis` and register it in `src/Arena.Server/Program.cs`:**
-
-   ```powershell
-   dotnet add src/Arena.Server package StackExchange.Redis
-   ```
-
-   ```csharp
-   using StackExchange.Redis;
-
-   builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
-       ConnectionMultiplexer.Connect(builder.Configuration.GetConnectionString("Redis")!));
-   ```
-
----
-
-## 4. Implement `PersistenceWorker` (`src/Arena.Server/Services/PersistenceWorker.cs`)
-
-### Important rules from `Arena.Core` to handle right:
-1. **Mapping `EntityId` → `PlayerId`:**
-   `EntityDeathEvent` only carries `VictimID` and `KillerIDs` (entity IDs, not player IDs). Keep a `Dictionary<int, int> _entityToPlayer` updated on `EntityJoined` and `EntityRemoved`.
-   - **Do NOT clear `_entityToPlayer` on `MatchEnded`!** `ArenaObject.ResetBoard()` resets ticks and stats between matches, but existing entities stay in the arena without emitting `EntityJoined` again. Only clear your per-match `(Kills, Deaths)` dictionary on `MatchEnded`.
-   - *(Alternative: you can add `VictimPlayerId` and `KillerPlayerIds` directly to `EntityDeathEvent` in `src/Arena.Contracts/Events.cs` if you prefer stateless events, at the cost of slightly larger SignalR payloads.)*
-2. **Scoped `AppDbContext` inside a singleton service:**
-   `PersistenceWorker` is a singleton `BackgroundService`, while `AppDbContext` is scoped. Inject `IServiceScopeFactory` and create a fresh scope per DB flush.
-3. **Startup Redis rehydration:**
-   Before reading the channel, rebuild `leaderboard:global` from `match_participants` (and any active `in_progress` match from `kill_events`) so Redis stays accurate even if it was restarted or flushed.
+### Key points:
+1. **No `EntityId` → `PlayerId` map needed:** `EntityDeathEvent` already carries `VictimPlayerId` and `KillerPlayerIds` (paired by index with `KillerIDs`), so you don't need to track entity-to-player ownership in `PersistenceWorker`.
+2. **Scoped `AppDbContext` inside a singleton service:** `PersistenceWorker` is a singleton `BackgroundService`, while `AppDbContext` is scoped. Inject `IServiceScopeFactory` and create a fresh scope per DB flush.
+3. **Startup Redis rehydration:** Before reading the channel, rebuild `leaderboard:global` from `match_participants` (and any `InProgress` match from `kill_events`) so Redis stays accurate even after a restart or flush.
 
 ```csharp
 using System.Threading.Channels;
@@ -285,7 +79,6 @@ public sealed class PersistenceWorker(
 ) : BackgroundService
 {
     private readonly Guid _serverRunId = Guid.NewGuid();
-    private readonly Dictionary<int, int> _entityToPlayer = new();
     private readonly Dictionary<int, (int Kills, int Deaths)> _matchStats = new();
     private readonly List<KillEventRecord> _pendingKills = new();
     private int? _currentDbMatchId;
@@ -383,53 +176,54 @@ public sealed class PersistenceWorker(
 
                     _currentDbMatchId = match.Id;
                     _matchStats.Clear();
-                    foreach (var playerId in _entityToPlayer.Values.Distinct())
-                        _matchStats.TryAdd(playerId, (0, 0));
                     break;
                 }
 
-                case EntityJoined joined:
-                    _entityToPlayer[joined.EntityId] = joined.PlayerId;
+                case EntityJoined joined when joined.PlayerId > 0:
                     _matchStats.TryAdd(joined.PlayerId, (0, 0));
                     break;
 
-                case EntityRemoved removed:
-                    _entityToPlayer.Remove(removed.EntityId);
-                    break;
-
                 case EntityDeathEvent death when _currentDbMatchId is int matchId:
-                    if (_entityToPlayer.TryGetValue(death.VictimID, out var victimPlayerId))
+                {
+                    if (death.VictimPlayerId > 0)
                     {
-                        var v = _matchStats.GetValueOrDefault(victimPlayerId);
-                        _matchStats[victimPlayerId] = (v.Kills, v.Deaths + 1);
+                        var v = _matchStats.GetValueOrDefault(death.VictimPlayerId);
+                        _matchStats[death.VictimPlayerId] = (v.Kills, v.Deaths + 1);
+                    }
 
-                        foreach (var killerEntityId in death.KillerIDs ?? [])
+                    var killerPlayerIds = death.KillerPlayerIds ?? [];
+                    var killerEntityIds = death.KillerIDs ?? [];
+
+                    for (var i = 0; i < killerPlayerIds.Length; i++)
+                    {
+                        var killerPlayerId = killerPlayerIds[i];
+                        if (killerPlayerId <= 0 || death.VictimPlayerId <= 0)
+                            continue;
+
+                        var killerEntityId = i < killerEntityIds.Length ? killerEntityIds[i] : 0;
+
+                        var k = _matchStats.GetValueOrDefault(killerPlayerId);
+                        _matchStats[killerPlayerId] = (k.Kills + 1, k.Deaths);
+
+                        _pendingKills.Add(new KillEventRecord
                         {
-                            if (!_entityToPlayer.TryGetValue(killerEntityId, out var killerPlayerId))
-                                continue;
+                            MatchId = matchId,
+                            Tick = death.Tick,
+                            KillerPlayerId = killerPlayerId,
+                            VictimPlayerId = death.VictimPlayerId,
+                            KillerEntityId = killerEntityId,
+                            VictimEntityId = death.VictimID,
+                            CreatedAt = DateTimeOffset.UtcNow
+                        });
 
-                            var k = _matchStats.GetValueOrDefault(killerPlayerId);
-                            _matchStats[killerPlayerId] = (k.Kills + 1, k.Deaths);
-
-                            _pendingKills.Add(new KillEventRecord
-                            {
-                                MatchId = matchId,
-                                Tick = death.Tick,
-                                KillerPlayerId = killerPlayerId,
-                                VictimPlayerId = victimPlayerId,
-                                KillerEntityId = killerEntityId,
-                                VictimEntityId = death.VictimID,
-                                CreatedAt = DateTimeOffset.UtcNow
-                            });
-
-                            await redisDb.SortedSetIncrementAsync("leaderboard:global", killerPlayerId.ToString(), 1);
-                            await redisDb.SortedSetIncrementAsync($"leaderboard:match:{matchId}", killerPlayerId.ToString(), 1);
-                        }
+                        await redisDb.SortedSetIncrementAsync("leaderboard:global", killerPlayerId.ToString(), 1);
+                        await redisDb.SortedSetIncrementAsync($"leaderboard:match:{matchId}", killerPlayerId.ToString(), 1);
                     }
 
                     if (_pendingKills.Count >= 50)
                         await FlushKillsAsync(ct);
                     break;
+                }
 
                 case MatchEnded ended when _currentDbMatchId is int matchId:
                 {
@@ -437,9 +231,7 @@ public sealed class PersistenceWorker(
                     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
                     if (_pendingKills.Count > 0)
-                    {
                         db.KillEvents.AddRange(_pendingKills);
-                    }
 
                     var match = await db.Matches.FindAsync([matchId], ct);
                     if (match is not null && match.Status != MatchStatus.Completed)
@@ -488,11 +280,13 @@ public sealed class PersistenceWorker(
 
 ---
 
-## 5. Broadcast the Top-5 Leaderboard Every 2 Seconds
+## 3. Broadcast the Top-5 Leaderboard Every 2 Seconds
 
 1. **Add the contract types in `src/Arena.Contracts/IArenaClient.cs`:**
 
    ```csharp
+   using Arena.Contracts;
+
    public record LeaderboardEntry(int PlayerId, double Kills);
 
    public interface IArenaClient
@@ -503,7 +297,7 @@ public sealed class PersistenceWorker(
    }
    ```
 
-2. **Create `src/Arena.Server/Services/LeaderboardBroadcaster.cs` and register it in `Program.cs` (`builder.Services.AddHostedService<LeaderboardBroadcaster>();`):**
+2. **Create `src/Arena.Server/Services/LeaderboardBroadcaster.cs` and register it in `src/Arena.Server/Program.cs` (`builder.Services.AddHostedService<LeaderboardBroadcaster>();`):**
 
    ```csharp
    using Microsoft.AspNetCore.SignalR;
@@ -534,11 +328,10 @@ public sealed class PersistenceWorker(
 
 ---
 
-## 6. Run & Verify
+## 4. Run & Verify
 
 ```powershell
 docker compose up -d
-dotnet ef database update --project src/Arena.Server
 dotnet run --project src/Arena.Server
 dotnet run --project src/Arena.Bot.Worker
 ```
