@@ -5,21 +5,38 @@ using Microsoft.AspNetCore.SignalR;
 public class ArenaBroadcaster(
     ChannelReader<GridSnapshot> gridPublicationReader,
     [FromKeyedServices("broadcast")] ChannelReader<IReadOnlyList<Event>> eventPublicationReader,
-    IHubContext<ArenaHub, IArenaClient> hubContext
+    IHubContext<ArenaHub, IArenaClient> hubContext,
+    ILogger<ArenaBroadcaster> logger
 ) : BackgroundService
 {
+    private const int MaxEventsPerBroadcast = 300;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await foreach (var grid in gridPublicationReader.ReadAllAsync(stoppingToken))
         {
-            var toRead = eventPublicationReader.Count;
-            var events = new List<Event>();
-
-            for (var i = 0; i < toRead && eventPublicationReader.TryRead(out var ev); i++)
+            try
             {
-                events.AddRange(ev);
+                var events = new List<Event>();
+                
+                //keep adding events until we reach the max or there are no more events to read
+                while (eventPublicationReader.TryPeek(out var next))
+                {
+                    if (events.Count > 0 && events.Count + next.Count > MaxEventsPerBroadcast)
+                        break;
+
+                    if (!eventPublicationReader.TryRead(out var batch))
+                        break;
+
+                    events.AddRange(batch);
+                }
+
+                await hubContext.Clients.All.OnTick(grid, events);
             }
-            await hubContext.Clients.All.OnTick(grid, events);
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Broadcast tick failed");
+            }
         }
     }
 }

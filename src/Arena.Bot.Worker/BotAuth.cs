@@ -4,11 +4,22 @@ using System.Net.Http.Json;
 
 namespace Arena.Bot.Worker;
 
-public sealed class BotAuth(HttpClient http, string email, string password)
-{
-    private string? _token;
-    private DateTimeOffset _expiresAt;
+    public sealed class BotAuth(HttpClient http, string email, string password)
+    {
+        private string? _token;
+        private DateTimeOffset _expiresAt;
 
+        private static async Task EnsureSuccessAsync(
+        HttpResponseMessage resp, string action, CancellationToken ct)
+    {
+        if (resp.IsSuccessStatusCode) return;
+
+        var body = await resp.Content.ReadAsStringAsync(ct);
+        throw new HttpRequestException(
+            $"{action} failed: {(int)resp.StatusCode} {resp.StatusCode}. Body: {body}",
+            inner: null,
+            statusCode: resp.StatusCode);
+    }
     public async Task<string?> GetTokenAsync(CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
@@ -32,8 +43,7 @@ public sealed class BotAuth(HttpClient http, string email, string password)
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         using var resp = await http.SendAsync(req, ct);
-        resp.EnsureSuccessStatusCode();
-
+        await EnsureSuccessAsync(resp, "GetPlayerId", ct);
         var me = await resp.Content.ReadFromJsonAsync<MeResponse>(ct);
         if (me is null || me.PlayerId <= 0)
             throw new InvalidOperationException("Server did not return a valid positive PlayerId from /me.");
@@ -47,11 +57,11 @@ public sealed class BotAuth(HttpClient http, string email, string password)
         if (allowRegister && resp.StatusCode == HttpStatusCode.Unauthorized)
         {
             using var regResp = await http.PostAsJsonAsync("/register", new { email, password }, ct);
-            regResp.EnsureSuccessStatusCode();
+            await EnsureSuccessAsync(regResp, "Register", ct);
             return await LoginAsync(allowRegister: false, ct);
         }
 
-        resp.EnsureSuccessStatusCode();
+        await EnsureSuccessAsync(resp, "Login", ct);
         var auth = await resp.Content.ReadFromJsonAsync<LoginResponse>(ct);
         if (auth is null || string.IsNullOrWhiteSpace(auth.AccessToken) || auth.ExpiresIn <= 0)
             throw new InvalidOperationException("Server returned an invalid /login payload.");

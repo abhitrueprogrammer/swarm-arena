@@ -19,19 +19,38 @@ public sealed class PersistenceWorker(
     {
         await RehydrateRedisAsync(stoppingToken);
 
-        while (await eventReader.WaitToReadAsync(stoppingToken))
+        try
         {
-            var count = eventReader.Count;
-            for (var i = 0; i < count && eventReader.TryRead(out var events); i++)
+            await foreach (var events in eventReader.ReadAllAsync(stoppingToken))
             {
                 try
                 {
                     await PersistEventsAsync(events, stoppingToken);
                 }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
                 catch (Exception ex)
                 {
-                    logger.LogError(ex, "Failed to persist event batch.");
+                    logger.LogError(ex, "Persistence failed");
                 }
+            }
+        }
+        // cancellation and shutdown plumbing
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // normal shutdown
+        }
+        finally
+        {
+            try
+            {
+                await FlushKillsAsync(CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Final kill flush failed");
             }
         }
     }
@@ -61,7 +80,7 @@ public sealed class PersistenceWorker(
             .OrderByDescending(m => m.Id)
             .Select(m => (int?)m.Id)
             .FirstOrDefaultAsync(ct);
-// activeMatchId stays an int? inside the block, so every time you need the number you'd have to write activeMatchId.Value. Pass it straight to a method expecting int and the compiler yells.is int matchId just hands you a clean, non-nullable int to use. It's purely a convenience thing: fewer .Values, and the variable name says "this definitely has a value now."
+        // activeMatchId stays an int? inside the block, so every time you need the number you'd have to write activeMatchId.Value. Pass it straight to a method expecting int and the compiler yells.is int matchId just hands you a clean, non-nullable int to use. It's purely a convenience thing: fewer .Values, and the variable name says "this definitely has a value now."
         if (activeMatchId is int matchId)
         {
             var matchTotals = await db.Set<KillEventRecord>()
@@ -91,107 +110,107 @@ public sealed class PersistenceWorker(
             switch (ev)
             {
                 case MatchStarted started:
-                {
-                    await using var scope = scopeFactory.CreateAsyncScope();
-                    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-                    var match = new MatchRecord
                     {
-                        ServerRunId = _serverRunId,
-                        ArenaMatchId = started.MatchId,
-                        Seed = started.Seed,
-                        Status = MatchStatus.InProgress,
-                        StartedAt = DateTimeOffset.UtcNow
-                    };
-                    db.Set<MatchRecord>().Add(match);
-                    await db.SaveChangesAsync(ct);
+                        await using var scope = scopeFactory.CreateAsyncScope();
+                        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-                    _currentDbMatchId = match.Id;
-                    _matchStats.Clear();
-                    break;
-                }
+                        var match = new MatchRecord
+                        {
+                            ServerRunId = _serverRunId,
+                            ArenaMatchId = started.MatchId,
+                            Seed = started.Seed,
+                            Status = MatchStatus.InProgress,
+                            StartedAt = DateTimeOffset.UtcNow
+                        };
+                        db.Set<MatchRecord>().Add(match);
+                        await db.SaveChangesAsync(ct);
+
+                        _currentDbMatchId = match.Id;
+                        _matchStats.Clear();
+                        break;
+                    }
 
                 case EntityJoined joined when joined.PlayerId > 0:
                     _matchStats.TryAdd(joined.PlayerId, (0, 0));
                     break;
 
                 case EntityDeathEvent death when _currentDbMatchId is int matchId:
-                {
-                    if (death.VictimPlayerId > 0)
                     {
-                        var v = _matchStats.GetValueOrDefault(death.VictimPlayerId);
-                        _matchStats[death.VictimPlayerId] = (v.Kills, v.Deaths + 1);
-                    }
-
-                    var killerPlayerIds = death.KillerPlayerIds ?? [];
-                    var killerEntityIds = death.KillerIDs ?? [];
-
-                    for (var i = 0; i < killerPlayerIds.Length; i++)
-                    {
-                        var killerPlayerId = killerPlayerIds[i];
-                        if (killerPlayerId <= 0 || death.VictimPlayerId <= 0)
-                            continue;
-
-                        var killerEntityId = i < killerEntityIds.Length ? killerEntityIds[i] : 0;
-
-                        var k = _matchStats.GetValueOrDefault(killerPlayerId);
-                        _matchStats[killerPlayerId] = (k.Kills + 1, k.Deaths);
-
-                        _pendingKills.Add(new KillEventRecord
+                        if (death.VictimPlayerId > 0)
                         {
-                            MatchId = matchId,
-                            Tick = death.Tick,
-                            KillerPlayerId = killerPlayerId,
-                            VictimPlayerId = death.VictimPlayerId,
-                            KillerEntityId = killerEntityId,
-                            VictimEntityId = death.VictimID,
-                            CreatedAt = DateTimeOffset.UtcNow
-                        });
+                            var v = _matchStats.GetValueOrDefault(death.VictimPlayerId);
+                            _matchStats[death.VictimPlayerId] = (v.Kills, v.Deaths + 1);
+                        }
 
-                        await redisDb.SortedSetIncrementAsync("leaderboard:global", killerPlayerId.ToString(), 1);
-                        await redisDb.SortedSetIncrementAsync($"leaderboard:match:{matchId}", killerPlayerId.ToString(), 1);
-                    }
+                        var killerPlayerIds = death.KillerPlayerIds ?? [];
+                        var killerEntityIds = death.KillerIDs ?? [];
 
-                    if (_pendingKills.Count >= 50)
-                        await FlushKillsAsync(ct);
-                    break;
-                }
-
-                case MatchEnded ended when _currentDbMatchId is int matchId:
-                {
-                    await using var scope = scopeFactory.CreateAsyncScope();
-                    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-
-                    var match = await db.Set<MatchRecord>().FindAsync([matchId], ct);
-                    if (match is not null && match.Status != MatchStatus.Completed)
-                    {
-                        match.Status = MatchStatus.Completed;
-                        match.EndTick = ended.Tick;
-                        match.EndedAt = DateTimeOffset.UtcNow;
-                        match.WinnerPlayerId = ended.WinnerID > 0 ? ended.WinnerID : null;
-
-                        foreach (var (playerId, stats) in _matchStats)
+                        for (var i = 0; i < killerPlayerIds.Length; i++)
                         {
-                            db.Set<MatchParticipant>().Add(new MatchParticipant
+                            var killerPlayerId = killerPlayerIds[i];
+                            if (killerPlayerId <= 0 || death.VictimPlayerId <= 0)
+                                continue;
+
+                            var killerEntityId = i < killerEntityIds.Length ? killerEntityIds[i] : 0;
+
+                            var k = _matchStats.GetValueOrDefault(killerPlayerId);
+                            _matchStats[killerPlayerId] = (k.Kills + 1, k.Deaths);
+
+                            _pendingKills.Add(new KillEventRecord
                             {
                                 MatchId = matchId,
-                                PlayerId = playerId,
-                                Kills = stats.Kills,
-                                Deaths = stats.Deaths
+                                Tick = death.Tick,
+                                KillerPlayerId = killerPlayerId,
+                                VictimPlayerId = death.VictimPlayerId,
+                                KillerEntityId = killerEntityId,
+                                VictimEntityId = death.VictimID,
+                                CreatedAt = DateTimeOffset.UtcNow
                             });
-                        }
-                    }
-                    await db.Set<KillEventRecord>().Where(k => k.MatchId == matchId).ExecuteDeleteAsync(ct);
-                    
-                    await db.SaveChangesAsync(ct);
-                    _pendingKills.Clear();
-                    await redisDb.KeyDeleteAsync($"leaderboard:match:{matchId}");
 
-                    _matchStats.Clear();
-                    _currentDbMatchId = null;
-                    break;
-                }
+                            await redisDb.SortedSetIncrementAsync("leaderboard:global", killerPlayerId.ToString(), 1);
+                            await redisDb.SortedSetIncrementAsync($"leaderboard:match:{matchId}", killerPlayerId.ToString(), 1);
+                        }
+
+                        if (_pendingKills.Count >= 50)
+                            await FlushKillsAsync(ct);
+                        break;
+                    }
+
+                case MatchEnded ended when _currentDbMatchId is int matchId:
+                    {
+                        await using var scope = scopeFactory.CreateAsyncScope();
+                        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+
+                        var match = await db.Set<MatchRecord>().FindAsync([matchId], ct);
+                        if (match is not null && match.Status != MatchStatus.Completed)
+                        {
+                            match.Status = MatchStatus.Completed;
+                            match.EndTick = ended.Tick;
+                            match.EndedAt = DateTimeOffset.UtcNow;
+                            match.WinnerPlayerId = ended.WinnerID > 0 ? ended.WinnerID : null;
+
+                            foreach (var (playerId, stats) in _matchStats)
+                            {
+                                db.Set<MatchParticipant>().Add(new MatchParticipant
+                                {
+                                    MatchId = matchId,
+                                    PlayerId = playerId,
+                                    Kills = stats.Kills,
+                                    Deaths = stats.Deaths
+                                });
+                            }
+                        }
+                        await db.Set<KillEventRecord>().Where(k => k.MatchId == matchId).ExecuteDeleteAsync(ct);
+
+                        await db.SaveChangesAsync(ct);
+                        _pendingKills.Clear();
+                        await redisDb.KeyDeleteAsync($"leaderboard:match:{matchId}");
+
+                        _matchStats.Clear();
+                        _currentDbMatchId = null;
+                        break;
+                    }
             }
         }
     }
