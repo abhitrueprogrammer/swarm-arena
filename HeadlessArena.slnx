@@ -3,8 +3,9 @@
     <Project Path="src/Arena.Bot.Core/Arena.Bot.Core.csproj" />
     <Project Path="src/Arena.Contracts/Arena.Contracts.csproj" />
     <Project Path="src/Arena.Core/Arena.Core.csproj" />
+    <Project Path="src/Arena.Desktop/Arena.Desktop.csproj" />
     <Project Path="src/Arena.Server/Arena.Server.csproj" />
-    <Project Path="src/Arena.Bot.Worker/Arena.Bot.Worker.csproj"/>
+    <Project Path="src/Arena.Bot.Worker/Arena.Bot.Worker.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Arena.Core.Tests/Arena.Core.Tests.csproj" />
