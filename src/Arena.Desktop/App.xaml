@@ -3,6 +3,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:Arena.Desktop">
     <Application.Resources>
-         
+        <ResourceDictionary>
+            <SolidColorBrush x:Key="StatusConnectedBrush" Color="#16A34A"/>
+            <SolidColorBrush x:Key="StatusReconnectingBrush" Color="#D97706"/>
+            <SolidColorBrush x:Key="StatusDisconnectedBrush" Color="#DC2626"/>
+        </ResourceDictionary>
     </Application.Resources>
 </Application>
