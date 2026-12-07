@@ -1,17 +1,18 @@
+using System.Collections.Concurrent;
 using Arena.Bot.Core;
 using Arena.Contracts;
 
-public sealed class EntityOrchestrator(int playerId)
+public sealed class EntityOrchestrator(int playerId,  Action<int, Exception>? onStrategyError = null)
 {
-    private readonly Dictionary<int, IEntityStrategy> _strategies = new();
+    private readonly ConcurrentDictionary<int, IEntityStrategy> _strategies = new();
 
     public void AssignStrategy(int entityId, IEntityStrategy strategy)
     {
         _strategies[entityId] = strategy;
     }
-    public void RemoveStrategy(int entityId, IEntityStrategy strategy)
+    public bool RemoveStrategy(int entityId)
     {
-        _strategies.Remove(entityId);
+        return _strategies.Remove(entityId, out _);
     }
     public IReadOnlyList<BotDecision> NextDecisions(
         GridSnapshot snapshot,
@@ -30,7 +31,8 @@ public sealed class EntityOrchestrator(int playerId)
 
             if (!_strategies.TryGetValue(entity.Id, out var strategy))
             {
-                Console.WriteLine($"No strategy assigned for entity {entity.Id}");
+                onStrategyError?.Invoke(entity.Id, new InvalidOperationException("No strategy found for entity"));
+                //figure out how to log this once
                 continue;
             }
 
@@ -43,12 +45,21 @@ public sealed class EntityOrchestrator(int playerId)
                 snapshot.Entities.Where(e => e.PlayerId != playerId).ToList()
             );
 
-            var decision = strategy.Decide(entity, context);
-
-            if (decision is not null)
+            try
             {
-                decisions.Add(decision);
+                var decision = strategy.Decide(entity, context);
+                if (decision is not null)
+                {
+                    decisions.Add(decision);
+                }
             }
+            catch (Exception ex)
+            {
+                onStrategyError?.Invoke(entity.Id, ex);
+                continue;
+            }
+
+
         }
 
         return decisions;

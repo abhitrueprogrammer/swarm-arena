@@ -6,17 +6,11 @@
 
 ## Tasks
 
-1. **Remove 50 ms console spam for unassigned entities**
-   - In `EntityOrchestrator.NextDecisions`, remove `Console.WriteLine($"No strategy assigned for entity {entity.Id}");` — `Manual` and `Paused` entities having no assigned strategy is a normal state, not a warning.
-
-2. **Fix `RemoveStrategy` signature**
-   - Change `public void RemoveStrategy(int entityId, IEntityStrategy strategy)` → `public bool RemoveStrategy(int entityId)` (or `void RemoveStrategy(int entityId)`); currently nothing calls it, and the `strategy` argument is unused.
-
-3. **Make `_strategies` thread-safe**
-   - Replace `private readonly Dictionary<int, IEntityStrategy> _strategies = new();` with `ConcurrentDictionary<int, IEntityStrategy>` so UI-thread strategy swaps (`AssignStrategy` / `RemoveStrategy`) cannot race with `BotRunnerService`'s background tick loop (`NextDecisions`).
-
 4. **Add per-entity `try/catch` fault isolation**
-   - Add an optional error callback without breaking `Arena.Bot.Worker` (`new EntityOrchestrator(playerId)`):
+   - Add an optional error callback without breaking `Arena.Bot.Worker` (`    public bool RemoveStrategy(int entityId)
+    {
+        return _strategies.Remove(entityId, out _);
+    }`):
      ```csharp
      public sealed class EntityOrchestrator(
          int playerId,

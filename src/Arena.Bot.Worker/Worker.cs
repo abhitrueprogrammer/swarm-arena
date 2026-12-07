@@ -23,7 +23,10 @@ public class Worker(
             Console.WriteLine($"[server] {message}");
         });
         var monotonicCounter = 0;
-        EntityOrchestrator orchestrator = new EntityOrchestrator(playerId);
+        EntityOrchestrator orchestrator = new EntityOrchestrator(playerId, (entityId, ex) =>
+        {
+            logger.LogError("Error in strategy for entity {EntityId}: {Message}", entityId, ex.Message);
+        });
         // maybe we can also print the full grid if match ended state is there
         connection.On<GridSnapshot, IReadOnlyList<Event>>(
             "OnTick",
