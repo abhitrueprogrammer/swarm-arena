@@ -4,13 +4,14 @@ using System.Net.Http.Json;
 
 namespace Arena.Bot.Worker;
 
-    public sealed class BotAuth(HttpClient http, string email, string password)
-    {
-        private string? _token;
-        private DateTimeOffset _expiresAt;
+public sealed class BotAuth(HttpClient http, string email, string password)
+{
+    private string ? _serverUrl;
+    private string? _token;
+    private DateTimeOffset _expiresAt;
 
-        private static async Task EnsureSuccessAsync(
-        HttpResponseMessage resp, string action, CancellationToken ct)
+    private static async Task EnsureSuccessAsync(
+    HttpResponseMessage resp, string action, CancellationToken ct)
     {
         if (resp.IsSuccessStatusCode) return;
 

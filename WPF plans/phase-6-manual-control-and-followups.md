@@ -43,10 +43,9 @@
    - Add `Tick` and `MatchId` properties to `GridSnapshot` so mid-match joiners see exact match progress immediately.
    - Add `GET /api/state/json` returning `ArenaStateResponse` for unauthenticated spectating without SignalR login.
    - Spawn power-ups in `ArenaObject.Step` (using existing `PowerUpSpawned`/`PowerUpPicked` events) and add a power-up render layer to `ArenaGridCanvas`.
-   - Enable `MessagePack` protocol on both `Arena.Server` and `ArenaConnectionService` if payload optimization is needed.
+   - Enable `MessagePack` protocol on both `Arena.Server` and `src/Arena.Client/Services/ArenaConnectionService.cs` if payload optimization is needed.
 
-7. **Post-MVP Follow-ups (Shared Transport & Custom Strategies)**
-   - **Shared Client Assembly (`src/Arena.Client`)**: Extract `ArenaAuthService` and SignalR hub wrapper out of `Arena.Desktop` into `src/Arena.Client` (`net10.0`) so `Arena.Bot.Worker` (`BotAuth`) and `Arena.Desktop` share auth + hub transport while keeping `Arena.Bot.Core` free of network/auth dependencies.
+7. **Post-MVP Follow-ups (Custom & Configurable Strategies)**
    - **Configurable & User-Codable Strategies**:
      - Store user presets/scripts under `%LocalAppData%\HeadlessArena\strategies\`.
      - Add a JSON/UI-driven `ConfigurableStrategy : IEntityStrategy` (target priority, retreat HP threshold, kite distance) and/or Roslyn C# / collectible `AssemblyLoadContext` / sandboxed script loader registering dynamic `StrategyDescriptor` entries into `StrategyRegistry` with hot-reload.

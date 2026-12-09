@@ -1,15 +1,16 @@
 # Phase 5: Settings Persistence, Spectator Mode & Auth Polish
 
-## Files to Create/Update in `src/Arena.Desktop/`
-- `Models/UserSettings.cs`
-- `Services/UserSettingsService.cs`
-- Update `Services/ArenaAuthService.cs` & `ViewModels/LoginViewModel.cs`
-- Spectator mode wiring in `MainViewModel` / `EntityRosterViewModel`
+## Files to Create/Update
+- `src/Arena.Client/Services/ArenaAuthService.cs` (update)
+- `src/Arena.Desktop/Models/UserSettings.cs`
+- `src/Arena.Desktop/Services/UserSettingsService.cs`
+- `src/Arena.Desktop/ViewModels/LoginViewModel.cs` (update)
+- Spectator mode wiring in `src/Arena.Desktop/ViewModels/MainViewModel.cs` & `EntityRosterViewModel.cs`
 
 ## Implementation Steps
 
-1. **Auth Polish in `ArenaAuthService` & `LoginViewModel`**
-   - Upgrade `GetAccessTokenAsync` to `SemaphoreSlim(1, 1)`-guarded token renewal: if `DateTimeOffset.UtcNow >= _expiresAt.AddSeconds(-60)`, call `POST /refresh` with `{ refreshToken }` and update cached tokens.
+1. **Auth Polish in `src/Arena.Client/Services/ArenaAuthService.cs` & `LoginViewModel`**
+   - Upgrade `GetAccessTokenAsync` to `SemaphoreSlim(1, 1)`-guarded token renewal: if `DateTimeOffset.UtcNow >= _session.ExpiresAtUtc.AddSeconds(-60)`, call `POST {serverUrl}/refresh` with `{ refreshToken }` and update cached tokens (benefits both `Arena.Desktop` and `Arena.Bot.Worker`).
    - Parse ASP.NET Core Identity `ValidationProblemDetails` (`errors` dictionary) on `/register` failures and surface HTTP 423 lockout errors clearly in `LoginViewModel.ErrorMessage`.
 
 2. **`UserSettingsService`**
@@ -26,9 +27,9 @@
      - Disables `Spawn 1`, `Fill to 10`, and any manual control inputs while active.
      - Still renders live `GridSnapshot`, Standings, Global Top 5, Event Feed, and entity inspection.
 
-4. **Unit Tests in `tests/Arena.Desktop.Tests/`**
-   - `ArenaAuthServiceTests`: `/refresh` triggered within 60s of expiry; `ValidationProblemDetails` error extraction.
-   - `UserSettingsServiceTests` (temp directory): round-trip save/load, fallback on corrupt JSON, password never serialized.
+4. **Unit Tests**
+   - `tests/Arena.Client.Tests/ArenaAuthServiceTests.cs`: `/refresh` triggered within 60s of expiry; `ValidationProblemDetails` error extraction.
+   - `tests/Arena.Desktop.Tests/UserSettingsServiceTests.cs` (temp directory): round-trip save/load, fallback on corrupt JSON, password never serialized.
 
 ## Verification
 - `dotnet test HeadlessArena.slnx` passes all unit tests.

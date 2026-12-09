@@ -8,12 +8,13 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.14" />
-    <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Arena.Bot.Core\Arena.Bot.Core.csproj" />
     <ProjectReference Include="..\Arena.Contracts\Arena.Contracts.csproj" />
+    <ProjectReference Include="..\Arena.Client\Arena.Client.csproj" />
   </ItemGroup>
 </Project>
