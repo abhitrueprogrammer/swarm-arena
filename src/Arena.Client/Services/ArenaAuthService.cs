@@ -4,8 +4,7 @@ using System.Net.Http.Json;
 using Microsoft.Extensions.Logging;
 class ArenaAuthService(HttpClient httpClient, ILogger<ArenaAuthService> logger) : IArenaAuthService
 {
-    private string? _token;
-    private DateTimeOffset _expiresAt;
+    private AuthSession? _session;
     private sealed record RegisterRequest(string Email, string Password);
     private sealed record LoginResponse(string AccessToken, string RefreshToken, int ExpiresIn);
     private sealed record MeResponse(string? Username, int PlayerId);
@@ -34,8 +33,7 @@ class ArenaAuthService(HttpClient httpClient, ILogger<ArenaAuthService> logger) 
 
     public void Logout()
     {
-        _token = null;
-        _expiresAt = DateTimeOffset.MinValue;
+        _session = null;
     }
 
     async public Task<bool> PingAsync(string serverUrl, CancellationToken ct = default)
@@ -50,9 +48,8 @@ class ArenaAuthService(HttpClient httpClient, ILogger<ArenaAuthService> logger) 
         using var resp = await httpClient.PostAsJsonAsync("/login", new { email, password }, ct);
         await EnsureSuccessAsync(resp, "Login", ct);
         var auth = await resp.Content.ReadFromJsonAsync<LoginResponse>(ct);
-        _token = auth.AccessToken;
-        _expiresAt = DateTimeOffset.UtcNow.AddSeconds(auth.ExpiresIn);
-        return new AuthSession(auth.AccessToken, auth.RefreshToken, _expiresAt);
+        _session = new AuthSession(auth.AccessToken, auth.RefreshToken, DateTimeOffset.UtcNow.AddSeconds(auth.ExpiresIn));
+        return _session;
     }
 
     public Task<string?> GetAccessTokenAsync(CancellationToken ct = default)
@@ -63,7 +60,7 @@ class ArenaAuthService(HttpClient httpClient, ILogger<ArenaAuthService> logger) 
     async public Task<(string Username, int PlayerId)> GetMeAsync(CancellationToken ct = default)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, "/me");
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _session?.AccessToken ?? string.Empty);
         using var resp = await httpClient.SendAsync(req, ct);
         await EnsureSuccessAsync(resp, "GetTask", ct);
         var me = await resp.Content.ReadFromJsonAsync<MeResponse>(ct);

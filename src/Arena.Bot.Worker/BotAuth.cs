@@ -6,7 +6,6 @@ namespace Arena.Bot.Worker;
 
 public sealed class BotAuth(HttpClient http, string email, string password)
 {
-    private string ? _serverUrl;
     private string? _token;
     private DateTimeOffset _expiresAt;
 

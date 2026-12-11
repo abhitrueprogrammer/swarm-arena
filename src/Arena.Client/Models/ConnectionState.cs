@@ -1,4 +1,4 @@
-protected enum ConnectionState
+public enum ConnectionState
 {
     Disconnected,
     
