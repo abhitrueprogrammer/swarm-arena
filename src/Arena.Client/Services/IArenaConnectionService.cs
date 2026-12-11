@@ -3,14 +3,15 @@ using Arena.Contracts;
 public interface IArenaConnectionService: IAsyncDisposable
 {
     ConnectionState State { get; }
-    event Action<ConnectionState> StateChanged;
-    event Action<Exception>? Closed;
-    event Action <GridSnapshot, IReadOnlyList<Event>>? SnapshotReceived;
-    event Action<LeaderboardEntry>? LeaderboardReceived;
+    event Action<ConnectionState>? StateChanged;
+    event Action<Exception?>? Closed;
+    event Action <GridSnapshot, IReadOnlyList<Event>>? TickReceived;
+    event Action<LeaderboardEntry[]>? LeaderboardReceived;
 
     event Action<string>? MessageReceived;
 
-    Task ConnectAsync(string serverUrl, string accessToken, CancellationToken ct = default);
+    Task SpawnAsync( CancellationToken ct = default);
+    Task ConnectAsync(string serverUrl,CancellationToken ct = default);
     Task DisconnectAsync(CancellationToken ct = default);
 
     Task MoveAsync(int entityID, Direction direction, CancellationToken ct = default);
