@@ -129,15 +129,14 @@ public class ArenaConnectionService(ILogger<ArenaConnectionService> logger, IAre
 
     }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_connection is not null)
         {
             ChangeState(ConnectionState.Disconnected);
-            _connection.DisposeAsync();
+            await _connection.DisposeAsync();
+            _connection = null;
         }
-        _connection = null;
-        return ValueTask.CompletedTask;
     }
     private void ChangeState(ConnectionState newState)
     {
