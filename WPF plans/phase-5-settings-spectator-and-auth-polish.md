@@ -2,6 +2,7 @@
 
 ## Files to Create/Update
 - `src/Arena.Client/Services/ArenaAuthService.cs` (update)
+- `src/Arena.Client/Services/ArenaConnectionService.cs` (update)
 - `src/Arena.Desktop/Models/UserSettings.cs`
 - `src/Arena.Desktop/Services/UserSettingsService.cs`
 - `src/Arena.Desktop/ViewModels/LoginViewModel.cs` (update)
@@ -11,6 +12,7 @@
 
 1. **Auth Polish in `src/Arena.Client/Services/ArenaAuthService.cs` & `LoginViewModel`**
    - Upgrade `GetAccessTokenAsync` to `SemaphoreSlim(1, 1)`-guarded token renewal: if `DateTimeOffset.UtcNow >= _session.ExpiresAtUtc.AddSeconds(-60)`, call `POST {serverUrl}/refresh` with `{ refreshToken }` and update cached tokens (benefits both `Arena.Desktop` and `Arena.Bot.Worker`).
+   - Update `ArenaConnectionService` to use a connection-scoped `CancellationTokenSource` (created in `ConnectAsync`, passed into `AccessTokenProvider` -> `GetAccessTokenAsync`, and cancelled/disposed in `DisconnectAsync` / `DisposeAsync`) so in-flight `/refresh` requests abort immediately on disconnect or shutdown rather than waiting for `HttpClient` timeout.
    - Parse ASP.NET Core Identity `ValidationProblemDetails` (`errors` dictionary) on `/register` failures and surface HTTP 423 lockout errors clearly in `LoginViewModel.ErrorMessage`.
 
 2. **`UserSettingsService`**
