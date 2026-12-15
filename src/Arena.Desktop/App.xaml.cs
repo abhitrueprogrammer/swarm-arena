@@ -1,6 +1,9 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+﻿using Arena.Desktop.Services;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using System.Configuration;
 using System.Data;
+using System.Net.Http;
 using System.Windows;
 
 namespace Arena.Desktop;
@@ -20,8 +23,8 @@ public partial class App : Application
 
     private static void ConfigureServices(ServiceCollection services)
     {
-        services.AddSingleton<IArenaConnectionService, ArenaConnectionService>();
-        services.AddSingleton<TickStateCoalescer>();
+        _ = services.AddSingleton<IArenaConnectionService, ArenaConnectionService>();
+        _ = services.AddSingleton<TickStateCoalescer>();
         services.AddSingleton<IArenaAuthService>(sp => new ArenaAuthService(
     sp.GetRequiredService<IHttpClientFactory>().CreateClient("ArenaAuth"),
     sp.GetRequiredService<ILogger<ArenaAuthService>>()));
