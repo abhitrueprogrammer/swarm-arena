@@ -8,7 +8,7 @@
 
 ## Files to Create / Update in `src/Arena.Desktop/`
 - Create `Services/TickStateCoalescer.cs`
-- Update `App.xaml.cs`: register `ArenaAuthService` (`AddHttpClient<IArenaAuthService, ArenaAuthService>()`), `IArenaConnectionService` (`ArenaConnectionService`), and `TickStateCoalescer` in DI.
+- Update `App.xaml.cs`: register `IArenaAuthService` (`ArenaAuthService` via `IHttpClientFactory` as a singleton so `_session` is shared), `IArenaConnectionService` (`ArenaConnectionService`), and `TickStateCoalescer` in DI.
 
 ## Implementation Steps
 
@@ -34,13 +34,28 @@
    - Expose server hub methods matching `ArenaHub` plus disconnect: `SpawnEntityAsync(CancellationToken ct = default)`, `MoveAsync(int entityId, Direction, CancellationToken ct = default)`, `AttackAsync(int entityId, Direction, CancellationToken ct = default)`, `SkipAsync(int entityId, CancellationToken ct = default)`, and `DisconnectAsync(CancellationToken ct = default)`.
 
 3. **`TickStateCoalescer` in `src/Arena.Desktop/`**
-   - Hold latest `GridSnapshot?` and bounded pending `List<Event>` (max 500 events if UI stalls) under a short `lock`.
-   - `Publish(GridSnapshot grid, IReadOnlyList<Event> events)` overwrites latest snapshot, appends events (dropping oldest if over cap), and returns whether a UI drain is already scheduled (`Interlocked.Exchange(ref _drainScheduled, 1) == 0`).
-   - `TryConsume(out GridSnapshot? grid, out IReadOnlyList<Event> events)` atomically resets `_drainScheduled = 0`, takes the latest snapshot and drains accumulated events.
+   - Hold latest `GridSnapshot?` (immutable via `GridSnapshot` / `EntitySnapshot`), bounded pending `List<Event>` (max 500 events if UI stalls), `int _droppedEvents`, and `bool _drainScheduled` under a single short `lock`.
+   - `bool Publish(GridSnapshot grid, IReadOnlyList<Event> events)` overwrites the latest snapshot, appends events (dropping oldest if over the 500-event cap and incrementing `_droppedEvents` by the number dropped), and under the same `lock` checks/sets `_drainScheduled = true`, returning `true` only if no drain is currently scheduled (`false` if already scheduled).
+   - `bool TryConsume(out GridSnapshot? grid, out IReadOnlyList<Event> events, out int droppedEvents)` **always** resets `_drainScheduled = false` under the `lock` (even when nothing is pending and it returns `false`). It takes and clears `_latestSnapshot`, resets `_droppedEvents`, swaps `_pendingEvents` with a fresh empty `List<Event>` (or returns `Array.Empty<Event>()` when empty without mutating/sharing the internal list across threads), and returns whether there was a snapshot, events, or dropped count to process.
+   - `void ResetDrainFlag()` resets `_drainScheduled = false` under the `lock` so callers that receive `true` from `Publish` can clear the flag if scheduling the UI callback throws or `DispatcherOperation.Aborted` fires.
 
-4. **Unit Tests**
+4. **DI Wiring in `src/Arena.Desktop/App.xaml.cs`**
+   - In `ConfigureServices(IServiceCollection services)` (alongside `services.AddSingleton<MainWindow>()`):
+     - Call `services.AddLogging();` (satisfies `ILogger<ArenaAuthService>` and `ILogger<ArenaConnectionService>`).
+     - Register a named `HttpClient` and `IArenaAuthService` as a **Singleton** (do **not** use `AddHttpClient<IArenaAuthService, ArenaAuthService>()` directly, because typed clients default to `Transient` and would give `ArenaConnectionService` and ViewModels separate `_session` instances):
+       ```csharp
+       services.AddHttpClient("ArenaAuth");
+       services.AddSingleton<IArenaAuthService>(sp => new ArenaAuthService(
+           sp.GetRequiredService<IHttpClientFactory>().CreateClient("ArenaAuth"),
+           sp.GetRequiredService<ILogger<ArenaAuthService>>()));
+       ```
+     - Register `services.AddSingleton<IArenaConnectionService, ArenaConnectionService>();`.
+     - Register `services.AddSingleton<TickStateCoalescer>();`.
+   - Note: `App.OnExit` already calls `await _serviceProvider.DisposeAsync()`, which disposes `ArenaConnectionService` (`IAsyncDisposable`) on shutdown.
+
+5. **Unit Tests**
    - `tests/Arena.Client.Tests/ArenaAuthServiceTests.cs` (mocked `HttpMessageHandler`): `/ping`, `/register`, `/login`, `/me` parsing, error status handling, `Logout` clearing tokens.
-   - `tests/Arena.Desktop.Tests/TickStateCoalescerTests.cs`: multiple rapid `Publish` calls coalesce to latest `GridSnapshot` while preserving all `Event`s in order.
+   - `tests/Arena.Desktop.Tests/TickStateCoalescerTests.cs`: multiple rapid `Publish` calls coalesce to latest `GridSnapshot` while preserving all `Event`s in order; list handoff isolates consumed list from subsequent `Publish`; overflow above 500 drops oldest and reports `droppedEvents`; `TryConsume` on empty state resets `_drainScheduled` when returning `false`; `ResetDrainFlag()` unblocks future scheduling.
 
 ## Verification
 - `dotnet test HeadlessArena.slnx` passes `Arena.Core.Tests`, `Arena.Client.Tests`, and `Arena.Desktop.Tests`.

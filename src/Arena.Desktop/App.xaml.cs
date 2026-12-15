@@ -20,6 +20,13 @@ public partial class App : Application
 
     private static void ConfigureServices(ServiceCollection services)
     {
+        services.AddSingleton<IArenaConnectionService, ArenaConnectionService>();
+        services.AddSingleton<TickStateCoalescer>();
+        services.AddSingleton<IArenaAuthService>(sp => new ArenaAuthService(
+    sp.GetRequiredService<IHttpClientFactory>().CreateClient("ArenaAuth"),
+    sp.GetRequiredService<ILogger<ArenaAuthService>>()));
+        services.AddSingleton<IArenaConnectionService, ArenaConnectionService>();
+        services.AddSingleton<TickStateCoalescer>();
         services.AddSingleton<MainWindow>();
     }
 
