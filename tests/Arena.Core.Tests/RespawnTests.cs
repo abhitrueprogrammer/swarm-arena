@@ -9,7 +9,7 @@ public class RespawnTests
     {
         // Seed 18: E0 at (5,4), E1 at (5,3)
         var arena = new ArenaObject(18);
-        arena.Step(TickCommands.Collapse(1, new Command[]
+        arena.Step(TickCommands.Collapse(new Command[]
         {
             new JoinCommand(1),
             new JoinCommand(2)
@@ -18,22 +18,22 @@ public class RespawnTests
         // E0 kills E1 at tick 11
         for (int t = 2; t <= 11; t++)
         {
-            arena.Step(TickCommands.Collapse(t, new Command[]
+            arena.Step(TickCommands.Collapse(new Command[]
             {
-                new AttackCommand(0, Direction.Up)
+                new AttackCommand(1, 0, Direction.Up)
             }));
         }
 
         // Ticks 12 through 70 (59 ticks after death): E1 remains dead
         for (int t = 12; t <= 70; t++)
         {
-            var (g, evts) = arena.Step(TickCommands.Collapse(t, Array.Empty<Command>()));
+            var (g, evts) = arena.Step(TickCommands.Collapse(Array.Empty<Command>()));
             Assert.DoesNotContain(g.Entities, e => e.Id == 1);
             Assert.Empty(evts.OfType<EntityRespawned>());
         }
 
         // Tick 71: exactly 60 ticks after dying at tick 11 (71 - 11 = 60). E1 respawns!
-        var (respawnGrid, respawnEvts) = arena.Step(TickCommands.Collapse(71, Array.Empty<Command>()));
+        var (respawnGrid, respawnEvts) = arena.Step(TickCommands.Collapse(Array.Empty<Command>()));
         var respawnEvent = respawnEvts.OfType<EntityRespawned>().Single();
         Assert.Equal(1, respawnEvent.EntityId);
         Assert.Equal(71, respawnEvent.Tick);
@@ -51,7 +51,7 @@ public class RespawnTests
     public void RespawnedBot_CanMoveAndActAfterRespawn()
     {
         var arena = new ArenaObject(18);
-        arena.Step(TickCommands.Collapse(1, new Command[]
+        arena.Step(TickCommands.Collapse(new Command[]
         {
             new JoinCommand(1),
             new JoinCommand(2)
@@ -59,18 +59,18 @@ public class RespawnTests
 
         for (int t = 2; t <= 11; t++)
         {
-            arena.Step(TickCommands.Collapse(t, new Command[]
+            arena.Step(TickCommands.Collapse(new Command[]
             {
-                new AttackCommand(0, Direction.Up)
+                new AttackCommand(1, 0, Direction.Up)
             }));
         }
 
         // Advance to respawn at tick 71
         for (int t = 12; t <= 70; t++)
         {
-            arena.Step(TickCommands.Collapse(t, Array.Empty<Command>()));
+            arena.Step(TickCommands.Collapse(Array.Empty<Command>()));
         }
-        var (respawnGrid, _) = arena.Step(TickCommands.Collapse(71, Array.Empty<Command>()));
+        var (respawnGrid, _) = arena.Step(TickCommands.Collapse(Array.Empty<Command>()));
         var e1 = respawnGrid.Entities.First(e => e.Id == 1);
 
         // Determine a valid direction to move
@@ -78,9 +78,9 @@ public class RespawnTests
         if (e1.X == 31) moveDir = Direction.Left;
 
         // Execute move on tick 72
-        var (grid72, evts72) = arena.Step(TickCommands.Collapse(72, new Command[]
+        var (grid72, evts72) = arena.Step(TickCommands.Collapse(new Command[]
         {
-            new MoveCommand(e1.Id, moveDir)
+            new MoveCommand(e1.PlayerId, e1.Id, moveDir)
         }));
 
         var e1After = grid72.Entities.First(e => e.Id == 1);

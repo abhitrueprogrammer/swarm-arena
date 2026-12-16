@@ -9,7 +9,7 @@ public class DeathAndKillTests
     {
         // Seed 18: E0 at (5,4), E1 at (5,3)
         var arena = new ArenaObject(18);
-        var (grid1, _) = arena.Step(TickCommands.Collapse(1, new Command[]
+        var (grid1, _) = arena.Step(TickCommands.Collapse(new Command[]
         {
             new JoinCommand(1), // E0
             new JoinCommand(2)  // E1
@@ -21,17 +21,17 @@ public class DeathAndKillTests
         // 9 attacks: E1 health drops to 10
         for (int t = 2; t <= 10; t++)
         {
-            var (_, evts) = arena.Step(TickCommands.Collapse(t, new Command[]
+            var (_, evts) = arena.Step(TickCommands.Collapse(new Command[]
             {
-                new AttackCommand(e0.Id, Direction.Up)
+                new AttackCommand(e0.PlayerId, e0.Id, Direction.Up)
             }));
             Assert.Empty(evts.OfType<EntityDeathEvent>());
         }
 
         // 10th attack on tick 11 deals lethal damage
-        var (finalGrid, finalEvts) = arena.Step(TickCommands.Collapse(11, new Command[]
+        var (finalGrid, finalEvts) = arena.Step(TickCommands.Collapse(new Command[]
         {
-            new AttackCommand(e0.Id, Direction.Up)
+            new AttackCommand(e0.PlayerId, e0.Id, Direction.Up)
         }));
 
         // Death event emitted with victim and credited killer
@@ -56,7 +56,7 @@ public class DeathAndKillTests
     {
         // Seed 18: E0 at (5,4), E1 at (5,3), E2 joins as well
         var arena = new ArenaObject(18);
-        var (grid1, _) = arena.Step(TickCommands.Collapse(1, new Command[]
+        var (grid1, _) = arena.Step(TickCommands.Collapse(new Command[]
         {
             new JoinCommand(1), // E0
             new JoinCommand(2), // E1 (victim)
@@ -68,7 +68,6 @@ public class DeathAndKillTests
         var e2 = grid1.Entities.First(e => e.PlayerId == 3);
 
         // Move E2 to (4, 3) which is adjacent (Left) to E1 at (5, 3)
-        int tick = 2;
         GridSnapshot currentGrid = grid1;
         while (true)
         {
@@ -82,9 +81,9 @@ public class DeathAndKillTests
             else if (curE2.Y < 3) dir = Direction.Down;
             else dir = Direction.Up;
 
-            var (nextGrid, _) = arena.Step(TickCommands.Collapse(tick++, new Command[]
+            var (nextGrid, _) = arena.Step(TickCommands.Collapse(new Command[]
             {
-                new MoveCommand(e2.Id, dir)
+                new MoveCommand(e2.PlayerId, e2.Id, dir)
             }));
             currentGrid = nextGrid;
         }
@@ -92,9 +91,9 @@ public class DeathAndKillTests
         // Damage E1 down to 20 health (8 attacks from E0)
         for (int i = 0; i < 8; i++)
         {
-            var (g, _) = arena.Step(TickCommands.Collapse(tick++, new Command[]
+            var (g, _) = arena.Step(TickCommands.Collapse(new Command[]
             {
-                new AttackCommand(e0.Id, Direction.Up)
+                new AttackCommand(e0.PlayerId, e0.Id, Direction.Up)
             }));
             currentGrid = g;
         }
@@ -103,10 +102,10 @@ public class DeathAndKillTests
         Assert.Equal(20, victimBefore.Health);
 
         // Both E0 (attacking Up) and E2 (attacking Right) attack E1 in the same tick!
-        var (finalGrid, finalEvts) = arena.Step(TickCommands.Collapse(tick++, new Command[]
+        var (finalGrid, finalEvts) = arena.Step(TickCommands.Collapse(new Command[]
         {
-            new AttackCommand(e0.Id, Direction.Up),
-            new AttackCommand(e2.Id, Direction.Right)
+            new AttackCommand(e0.PlayerId, e0.Id, Direction.Up),
+            new AttackCommand(e2.PlayerId, e2.Id, Direction.Right)
         }));
 
         var death = finalEvts.OfType<EntityDeathEvent>().Single();
@@ -123,7 +122,7 @@ public class DeathAndKillTests
     {
         // Seed 18: E0 at (5,4) and E1 at (5,3)
         var arena = new ArenaObject(18);
-        arena.Step(TickCommands.Collapse(1, new Command[]
+        arena.Step(TickCommands.Collapse(new Command[]
         {
             new JoinCommand(1),
             new JoinCommand(2)
@@ -132,18 +131,18 @@ public class DeathAndKillTests
         // Both attack each other 9 times -> both drop to 10 health
         for (int t = 2; t <= 10; t++)
         {
-            arena.Step(TickCommands.Collapse(t, new Command[]
+            arena.Step(TickCommands.Collapse(new Command[]
             {
-                new AttackCommand(0, Direction.Up),
-                new AttackCommand(1, Direction.Down)
+                new AttackCommand(1, 0, Direction.Up),
+                new AttackCommand(2, 1, Direction.Down)
             }));
         }
 
         // 10th mutual attack: both deliver lethal damage simultaneously
-        var (finalGrid, finalEvts) = arena.Step(TickCommands.Collapse(11, new Command[]
+        var (finalGrid, finalEvts) = arena.Step(TickCommands.Collapse(new Command[]
         {
-            new AttackCommand(0, Direction.Up),
-            new AttackCommand(1, Direction.Down)
+            new AttackCommand(1, 0, Direction.Up),
+            new AttackCommand(2, 1, Direction.Down)
         }));
 
         var deaths = finalEvts.OfType<EntityDeathEvent>().ToList();

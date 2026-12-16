@@ -27,19 +27,22 @@ public class CommandTests
     [Fact]
     public void CommandTypes_InstantiateWithCorrectProperties()
     {
-        var move = new MoveCommand(entityId: 1, Direction.Left);
+        var move = new MoveCommand(playerId: 10, entityId: 1, Direction.Left);
+        Assert.Equal(10, move.PlayerId);
         Assert.Equal(1, move.EntityId);
         Assert.Equal(Direction.Left, move.Direction);
 
-        var attack = new AttackCommand(entityId: 2, Direction.Right);
+        var attack = new AttackCommand(playerId: 20, entityId: 2, Direction.Right);
+        Assert.Equal(20, attack.PlayerId);
         Assert.Equal(2, attack.EntityId);
         Assert.Equal(Direction.Right, attack.Direction);
 
         var join = new JoinCommand(playerId: 100);
         Assert.Equal(100, join.PlayerId);
 
-        var disconnect = new DisconnectCommand(playerId: 200);
+        var disconnect = new DisconnectCommand(playerId: 200, entityId: 3);
         Assert.Equal(200, disconnect.PlayerId);
+        Assert.Equal(3, disconnect.EntityId);
     }
 
     [Fact]
@@ -48,14 +51,13 @@ public class CommandTests
         var drained = new Command[]
         {
             new JoinCommand(1),
-            new MoveCommand(entityId: 10, Direction.Up),
-            new DisconnectCommand(2),
-            new AttackCommand(entityId: 20, Direction.Down)
+            new MoveCommand(playerId: 1, entityId: 10, Direction.Up),
+            new DisconnectCommand(playerId: 2, entityId: 20),
+            new AttackCommand(playerId: 2, entityId: 20, Direction.Down)
         };
 
-        var tickCmds = TickCommands.Collapse(tick: 5, drained);
+        var tickCmds = TickCommands.Collapse(drained);
 
-        Assert.Equal(5, tickCmds.Tick);
         Assert.Equal(2, tickCmds.Lifecycle.Count);
         Assert.IsType<JoinCommand>(tickCmds.Lifecycle[0]);
         Assert.IsType<DisconnectCommand>(tickCmds.Lifecycle[1]);
@@ -70,13 +72,13 @@ public class CommandTests
     {
         var drained = new Command[]
         {
-            new MoveCommand(entityId: 1, Direction.Up),
-            new MoveCommand(entityId: 1, Direction.Down),
-            new AttackCommand(entityId: 1, Direction.Right), // Final action for entity 1
-            new MoveCommand(entityId: 2, Direction.Left)     // Action for entity 2
+            new MoveCommand(playerId: 1, entityId: 1, Direction.Up),
+            new MoveCommand(playerId: 1, entityId: 1, Direction.Down),
+            new AttackCommand(playerId: 1, entityId: 1, Direction.Right), // Final action for entity 1
+            new MoveCommand(playerId: 2, entityId: 2, Direction.Left)     // Action for entity 2
         };
 
-        var tickCmds = TickCommands.Collapse(tick: 1, drained);
+        var tickCmds = TickCommands.Collapse(drained);
 
         Assert.Equal(2, tickCmds.Actions.Count);
 

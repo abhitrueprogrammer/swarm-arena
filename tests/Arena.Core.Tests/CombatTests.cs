@@ -9,7 +9,7 @@ public class CombatTests
     {
         // Seed 18: E0 at (5,4), E1 at (5,3)
         var arena = new ArenaObject(18);
-        var (grid1, _) = arena.Step(TickCommands.Collapse(1, new Command[]
+        var (grid1, _) = arena.Step(TickCommands.Collapse(new Command[]
         {
             new JoinCommand(1),
             new JoinCommand(2)
@@ -19,9 +19,9 @@ public class CombatTests
         var e1 = grid1.Entities.First(e => e.PlayerId == 2);
 
         // E0 attacks Up towards E1
-        var (grid2, evts2) = arena.Step(TickCommands.Collapse(2, new Command[]
+        var (grid2, evts2) = arena.Step(TickCommands.Collapse(new Command[]
         {
-            new AttackCommand(e0.Id, Direction.Up)
+            new AttackCommand(e0.PlayerId, e0.Id, Direction.Up)
         }));
 
         var hit = evts2.OfType<EntityHitEvent>().Single();
@@ -40,14 +40,14 @@ public class CombatTests
     {
         // Seed 18: E0 at (5,4); Left (4,4) is empty
         var arena = new ArenaObject(18);
-        arena.Step(TickCommands.Collapse(1, new Command[]
+        arena.Step(TickCommands.Collapse(new Command[]
         {
             new JoinCommand(1)
         }));
 
-        var (_, evts2) = arena.Step(TickCommands.Collapse(2, new Command[]
+        var (_, evts2) = arena.Step(TickCommands.Collapse(new Command[]
         {
-            new AttackCommand(0, Direction.Left)
+            new AttackCommand(1, 0, Direction.Left)
         }));
 
         var cancel = evts2.OfType<ActionCancelled>().Single();
@@ -61,17 +61,17 @@ public class CombatTests
     {
         // Seed 18: E0 at (5,4) and E1 at (5,3)
         var arena = new ArenaObject(18);
-        arena.Step(TickCommands.Collapse(1, new Command[]
+        arena.Step(TickCommands.Collapse(new Command[]
         {
             new JoinCommand(1),
             new JoinCommand(2)
         }));
 
         // E0 attacks Up (hitting E1); E1 attacks Down (hitting E0)
-        var (grid2, evts2) = arena.Step(TickCommands.Collapse(2, new Command[]
+        var (grid2, evts2) = arena.Step(TickCommands.Collapse(new Command[]
         {
-            new AttackCommand(0, Direction.Up),
-            new AttackCommand(1, Direction.Down)
+            new AttackCommand(1, 0, Direction.Up),
+            new AttackCommand(2, 1, Direction.Down)
         }));
 
         var hits = evts2.OfType<EntityHitEvent>().ToList();
@@ -96,7 +96,7 @@ public class CombatTests
     {
         // Seed 18: kill E1 over ticks 2..11
         var arena = new ArenaObject(18);
-        arena.Step(TickCommands.Collapse(1, new Command[]
+        arena.Step(TickCommands.Collapse(new Command[]
         {
             new JoinCommand(1),
             new JoinCommand(2)
@@ -104,16 +104,16 @@ public class CombatTests
 
         for (int t = 2; t <= 11; t++)
         {
-            arena.Step(TickCommands.Collapse(t, new Command[]
+            arena.Step(TickCommands.Collapse(new Command[]
             {
-                new AttackCommand(0, Direction.Up)
+                new AttackCommand(1, 0, Direction.Up)
             }));
         }
 
         // At tick 12, dead E1 attempts to attack Down
-        var (_, evts12) = arena.Step(TickCommands.Collapse(12, new Command[]
+        var (_, evts12) = arena.Step(TickCommands.Collapse(new Command[]
         {
-            new AttackCommand(1, Direction.Down)
+            new AttackCommand(2, 1, Direction.Down)
         }));
 
         var cancel = evts12.OfType<ActionCancelled>().Single();
@@ -125,9 +125,9 @@ public class CombatTests
     public void NonExistentBot_Attack_CancelledWithoutCrashing()
     {
         var arena = new ArenaObject(42);
-        var (_, evts) = arena.Step(TickCommands.Collapse(1, new Command[]
+        var (_, evts) = arena.Step(TickCommands.Collapse(new Command[]
         {
-            new AttackCommand(999, Direction.Up)
+            new AttackCommand(1, 999, Direction.Up)
         }));
 
         var cancel = evts.OfType<ActionCancelled>().Single();

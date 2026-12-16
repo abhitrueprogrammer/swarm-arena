@@ -9,7 +9,7 @@ public class MovementTests
     {
         // Seed 18 spawns E0 at (5,4) and E1 at (5,3)
         var arena = new ArenaObject(18);
-        var (grid1, _) = arena.Step(TickCommands.Collapse(1, new Command[]
+        var (grid1, _) = arena.Step(TickCommands.Collapse(new Command[]
         {
             new JoinCommand(1),
             new JoinCommand(2)
@@ -20,9 +20,9 @@ public class MovementTests
         Assert.Equal(4, e0.Y);
 
         // Move E0 Right to (6,4) which is empty
-        var (grid2, evts2) = arena.Step(TickCommands.Collapse(2, new Command[]
+        var (grid2, evts2) = arena.Step(TickCommands.Collapse(new Command[]
         {
-            new MoveCommand(e0.Id, Direction.Right)
+            new MoveCommand(e0.PlayerId, e0.Id, Direction.Right)
         }));
 
         var e0After = grid2.Entities.First(e => e.Id == e0.Id);
@@ -41,31 +41,30 @@ public class MovementTests
     {
         // Seed 18 spawns E0 at (5,4)
         var arena = new ArenaObject(18);
-        var (grid1, _) = arena.Step(TickCommands.Collapse(1, new Command[]
+        var (grid1, _) = arena.Step(TickCommands.Collapse(new Command[]
         {
             new JoinCommand(1)
         }));
         var e0 = grid1.Entities.First(e => e.PlayerId == 1);
 
         // Move left 5 times to reach (0,4)
-        int tick = 2;
         for (int i = 0; i < 5; i++)
         {
-            arena.Step(TickCommands.Collapse(tick++, new Command[]
+            arena.Step(TickCommands.Collapse(new Command[]
             {
-                new MoveCommand(e0.Id, Direction.Left)
+                new MoveCommand(e0.PlayerId, e0.Id, Direction.Left)
             }));
         }
 
-        var (atEdgeGrid, _) = arena.Step(TickCommands.Collapse(tick++, Array.Empty<Command>()));
+        var (atEdgeGrid, _) = arena.Step(TickCommands.Collapse(Array.Empty<Command>()));
         var edgeBot = atEdgeGrid.Entities.First(e => e.Id == e0.Id);
         Assert.Equal(0, edgeBot.X);
         Assert.Equal(4, edgeBot.Y);
 
         // Now move Left again from X=0 -> targets (-1, 4), out of bounds!
-        var (blockedGrid, blockedEvts) = arena.Step(TickCommands.Collapse(tick++, new Command[]
+        var (blockedGrid, blockedEvts) = arena.Step(TickCommands.Collapse(new Command[]
         {
-            new MoveCommand(e0.Id, Direction.Left)
+            new MoveCommand(e0.PlayerId, e0.Id, Direction.Left)
         }));
 
         var cancel = blockedEvts.OfType<ActionCancelled>().Single();
@@ -84,7 +83,7 @@ public class MovementTests
     {
         // Seed 18: E0 at (5,4), E1 at (5,3)
         var arena = new ArenaObject(18);
-        var (grid1, _) = arena.Step(TickCommands.Collapse(1, new Command[]
+        var (grid1, _) = arena.Step(TickCommands.Collapse(new Command[]
         {
             new JoinCommand(1),
             new JoinCommand(2)
@@ -94,9 +93,9 @@ public class MovementTests
         var e1 = grid1.Entities.First(e => e.PlayerId == 2);
 
         // E0 attempts to move Up into (5,3) where E1 is standing; E1 does not move
-        var (grid2, evts2) = arena.Step(TickCommands.Collapse(2, new Command[]
+        var (grid2, evts2) = arena.Step(TickCommands.Collapse(new Command[]
         {
-            new MoveCommand(e0.Id, Direction.Up)
+            new MoveCommand(e0.PlayerId, e0.Id, Direction.Up)
         }));
 
         var cancel = evts2.OfType<ActionCancelled>().Single();
@@ -117,7 +116,7 @@ public class MovementTests
     {
         // Seed 88 spawns E0 at (12,22) and E1 at (12,20)
         var arena = new ArenaObject(88);
-        var (grid1, _) = arena.Step(TickCommands.Collapse(1, new Command[]
+        var (grid1, _) = arena.Step(TickCommands.Collapse(new Command[]
         {
             new JoinCommand(1),
             new JoinCommand(2)
@@ -127,10 +126,10 @@ public class MovementTests
         var e1 = grid1.Entities.First(e => e.PlayerId == 2);
 
         // Both target (12, 21) which is currently empty
-        var (grid2, evts2) = arena.Step(TickCommands.Collapse(2, new Command[]
+        var (grid2, evts2) = arena.Step(TickCommands.Collapse(new Command[]
         {
-            new MoveCommand(e0.Id, Direction.Up),   // targets (12, 21)
-            new MoveCommand(e1.Id, Direction.Down)  // targets (12, 21)
+            new MoveCommand(e0.PlayerId, e0.Id, Direction.Up),   // targets (12, 21)
+            new MoveCommand(e1.PlayerId, e1.Id, Direction.Down)  // targets (12, 21)
         }));
 
         var cancellations = evts2.OfType<ActionCancelled>().ToList();
@@ -156,7 +155,7 @@ public class MovementTests
     {
         // Seed 18: E0 at (5,4), E1 at (5,3)
         var arena = new ArenaObject(18);
-        var (grid1, _) = arena.Step(TickCommands.Collapse(1, new Command[]
+        var (grid1, _) = arena.Step(TickCommands.Collapse(new Command[]
         {
             new JoinCommand(1),
             new JoinCommand(2)
@@ -166,10 +165,10 @@ public class MovementTests
         var e1 = grid1.Entities.First(e => e.PlayerId == 2);
 
         // E0 moves Up into E1's tile; E1 moves Down into E0's tile
-        var (grid2, evts2) = arena.Step(TickCommands.Collapse(2, new Command[]
+        var (grid2, evts2) = arena.Step(TickCommands.Collapse(new Command[]
         {
-            new MoveCommand(e0.Id, Direction.Up),
-            new MoveCommand(e1.Id, Direction.Down)
+            new MoveCommand(e0.PlayerId, e0.Id, Direction.Up),
+            new MoveCommand(e1.PlayerId, e1.Id, Direction.Down)
         }));
 
         var cancellations = evts2.OfType<ActionCancelled>().ToList();
@@ -193,7 +192,7 @@ public class MovementTests
     {
         // Seed 18: kill E1 over ticks 2..11
         var arena = new ArenaObject(18);
-        arena.Step(TickCommands.Collapse(1, new Command[]
+        arena.Step(TickCommands.Collapse(new Command[]
         {
             new JoinCommand(1),
             new JoinCommand(2)
@@ -201,16 +200,16 @@ public class MovementTests
 
         for (int t = 2; t <= 11; t++)
         {
-            arena.Step(TickCommands.Collapse(t, new Command[]
+            arena.Step(TickCommands.Collapse(new Command[]
             {
-                new AttackCommand(0, Direction.Up)
+                new AttackCommand(1, 0, Direction.Up)
             }));
         }
 
         // At tick 12, E1 is dead; send MoveCommand for E1
-        var (_, evts12) = arena.Step(TickCommands.Collapse(12, new Command[]
+        var (_, evts12) = arena.Step(TickCommands.Collapse(new Command[]
         {
-            new MoveCommand(1, Direction.Left)
+            new MoveCommand(2, 1, Direction.Left)
         }));
 
         var cancel = evts12.OfType<ActionCancelled>().Single();
@@ -222,9 +221,9 @@ public class MovementTests
     public void NonExistentBot_Movement_CancelledWithoutCrashing()
     {
         var arena = new ArenaObject(42);
-        var (_, evts) = arena.Step(TickCommands.Collapse(1, new Command[]
+        var (_, evts) = arena.Step(TickCommands.Collapse(new Command[]
         {
-            new MoveCommand(999, Direction.Up)
+            new MoveCommand(1, 999, Direction.Up)
         }));
 
         var cancel = evts.OfType<ActionCancelled>().Single();
@@ -237,17 +236,17 @@ public class MovementTests
     {
         // Seed 18: E0 at (5,4)
         var arena = new ArenaObject(18);
-        arena.Step(TickCommands.Collapse(1, new Command[]
+        arena.Step(TickCommands.Collapse(new Command[]
         {
             new JoinCommand(1)
         }));
 
         // Submit multiple moves for E0 in the same tick: Up, Left, then Right
-        var (grid2, _) = arena.Step(TickCommands.Collapse(2, new Command[]
+        var (grid2, _) = arena.Step(TickCommands.Collapse(new Command[]
         {
-            new MoveCommand(0, Direction.Up),
-            new MoveCommand(0, Direction.Left),
-            new MoveCommand(0, Direction.Right) // Last action
+            new MoveCommand(1, 0, Direction.Up),
+            new MoveCommand(1, 0, Direction.Left),
+            new MoveCommand(1, 0, Direction.Right) // Last action
         }));
 
         var e0After = grid2.Entities.First(e => e.Id == 0);

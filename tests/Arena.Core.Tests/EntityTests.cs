@@ -10,8 +10,8 @@ public class EntityTests
         var entity = new Entity(id: 1, x: 5, y: 10, playerId: 42);
 
         Assert.Equal(1, entity.Id);
-        Assert.Equal(5, entity.X);
-        Assert.Equal(10, entity.Y);
+        Assert.Equal(5, entity.Position.X);
+        Assert.Equal(10, entity.Position.Y);
         Assert.Equal(42, entity.PlayerId);
         Assert.True(entity.IsAlive);
         Assert.Equal(100, entity.Health);

@@ -8,7 +8,7 @@ public class MatchLifecycleTests
     public void MatchStart_EmitsMatchStartedEventOnFirstTick()
     {
         var arena = new ArenaObject(seed: 12345);
-        var (_, evts) = arena.Step(TickCommands.Collapse(1, Array.Empty<Command>()));
+        var (_, evts) = arena.Step(TickCommands.Collapse(Array.Empty<Command>()));
 
         var matchStarted = evts.OfType<MatchStarted>().Single();
         Assert.Equal(12345, matchStarted.Seed);
@@ -19,7 +19,7 @@ public class MatchLifecycleTests
     public void JoinCommand_AddsEntityAndEmitsEntityJoined()
     {
         var arena = new ArenaObject(42);
-        var (grid, evts) = arena.Step(TickCommands.Collapse(1, new Command[]
+        var (grid, evts) = arena.Step(TickCommands.Collapse(new Command[]
         {
             new JoinCommand(playerId: 99)
         }));
@@ -40,33 +40,35 @@ public class MatchLifecycleTests
     }
 
     [Fact]
-    public void JoinCommand_DuplicatePlayerId_Ignored()
+    public void JoinCommand_AllowsMultipleEntitiesPerPlayerUpToMaxLimit()
     {
         var arena = new ArenaObject(42);
-        var (grid, evts) = arena.Step(TickCommands.Collapse(1, new Command[]
-        {
-            new JoinCommand(playerId: 99),
-            new JoinCommand(playerId: 99) // Duplicate
-        }));
+        var commands = Enumerable.Range(0, 11)
+            .Select(_ => (Command)new JoinCommand(playerId: 99))
+            .ToArray();
 
-        // Only one EntityJoined emitted and only one entity placed
-        Assert.Single(evts.OfType<EntityJoined>());
-        Assert.Single(grid.Entities);
+        var (grid, evts) = arena.Step(TickCommands.Collapse(commands));
+
+        // MaxEntitiesPerPlayer is 10; the 11th join is cancelled
+        Assert.Equal(10, evts.OfType<EntityJoined>().Count());
+        Assert.Equal(10, grid.Entities.Count);
+        var cancel = Assert.Single(evts.OfType<ActionCancelled>());
+        Assert.Contains("maximum", cancel.Reason, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
     public void DisconnectCommand_RemovesEntityFromGridAndArena()
     {
         var arena = new ArenaObject(42);
-        var (grid1, _) = arena.Step(TickCommands.Collapse(1, new Command[]
+        var (grid1, _) = arena.Step(TickCommands.Collapse(new Command[]
         {
             new JoinCommand(playerId: 99)
         }));
         var entity = grid1.Entities.Single();
 
-        var (grid2, evts2) = arena.Step(TickCommands.Collapse(2, new Command[]
+        var (grid2, evts2) = arena.Step(TickCommands.Collapse(new Command[]
         {
-            new DisconnectCommand(playerId: 99)
+            new DisconnectCommand(playerId: 99, entityId: entity.Id)
         }));
 
         var removedEvent = evts2.OfType<EntityRemoved>().Single();
@@ -79,7 +81,7 @@ public class MatchLifecycleTests
     public void MatchEnd_EmitsMatchEndedAtTick6000()
     {
         var arena = new ArenaObject(18);
-        arena.Step(TickCommands.Collapse(1, new Command[]
+        arena.Step(TickCommands.Collapse(new Command[]
         {
             new JoinCommand(1),
             new JoinCommand(2)
@@ -88,63 +90,63 @@ public class MatchLifecycleTests
         // E0 kills E1 at tick 11
         for (int t = 2; t <= 11; t++)
         {
-            arena.Step(TickCommands.Collapse(t, new Command[]
+            arena.Step(TickCommands.Collapse(new Command[]
             {
-                new AttackCommand(0, Direction.Up)
+                new AttackCommand(1, 0, Direction.Up)
             }));
         }
 
         // Fast-forward to tick 5999
         for (int t = 12; t < 6000; t++)
         {
-            arena.Step(TickCommands.Collapse(t, Array.Empty<Command>()));
+            arena.Step(TickCommands.Collapse(Array.Empty<Command>()));
         }
 
         // Tick 6000
-        var (_, evts6000) = arena.Step(TickCommands.Collapse(6000, Array.Empty<Command>()));
+        var (_, evts6000) = arena.Step(TickCommands.Collapse(Array.Empty<Command>()));
         var matchEnded = evts6000.OfType<MatchEnded>().Single();
         Assert.Equal(6000, matchEnded.Tick);
-        Assert.Equal(0, matchEnded.WinnerID); // E0 has 1 kill, E1 has 0 kills
+        Assert.Equal(1, matchEnded.WinnerID); // Player 1 (owner of E0) has 1 kill, Player 2 has 0 kills
     }
 
     [Fact]
-    public void WinnerDetermination_TiebreaksByDeathsThenId()
+    public void WinnerDetermination_TiebreaksByDeathsThenPlayerId()
     {
         // When kills are equal, fewest deaths wins.
-        // If kills and deaths are equal, lowest Id wins.
+        // If kills and deaths are equal, lowest PlayerId wins.
         var arena = new ArenaObject(18);
-        arena.Step(TickCommands.Collapse(1, new Command[]
+        arena.Step(TickCommands.Collapse(new Command[]
         {
             new JoinCommand(1), // Id 0
             new JoinCommand(2)  // Id 1
         }));
 
-        // Neither entity scores any kills; both have 0 kills and 0 deaths
-        // Lowest Id (0) should win
+        // Neither player scores any kills; both have 0 kills and 0 deaths
+        // Lowest PlayerId (1) should win
         var winner = arena.GetWinner();
         Assert.NotNull(winner);
-        Assert.Equal(0, winner.Id);
+        Assert.Equal(1, winner.Value);
 
-        // Advance to kill E1 (Id 1) so it has 1 death
+        // Advance to kill E1 (Player 2) so it has 1 death
         for (int t = 2; t <= 11; t++)
         {
-            arena.Step(TickCommands.Collapse(t, new Command[]
+            arena.Step(TickCommands.Collapse(new Command[]
             {
-                new AttackCommand(0, Direction.Up)
+                new AttackCommand(1, 0, Direction.Up)
             }));
         }
 
-        // Now E0 has 1 kill and 0 deaths, E1 has 0 kills and 1 death
+        // Now Player 1 has 1 kill and 0 deaths, Player 2 has 0 kills and 1 death
         winner = arena.GetWinner();
         Assert.NotNull(winner);
-        Assert.Equal(0, winner.Id);
+        Assert.Equal(1, winner.Value);
     }
 
     [Fact]
     public void MatchEnd_AutomaticRestartIntoNewMatch()
     {
         var arena = new ArenaObject(18);
-        arena.Step(TickCommands.Collapse(1, new Command[]
+        arena.Step(TickCommands.Collapse(new Command[]
         {
             new JoinCommand(1),
             new JoinCommand(2)
@@ -153,11 +155,11 @@ public class MatchLifecycleTests
         // Fast forward through the entire match to tick 6000
         for (int t = 2; t <= 6000; t++)
         {
-            arena.Step(TickCommands.Collapse(t, Array.Empty<Command>()));
+            arena.Step(TickCommands.Collapse(Array.Empty<Command>()));
         }
 
         // Step once more: enters tick 1 of match 2
-        var (gridMatch2, evtsMatch2) = arena.Step(TickCommands.Collapse(1, Array.Empty<Command>()));
+        var (gridMatch2, evtsMatch2) = arena.Step(TickCommands.Collapse(Array.Empty<Command>()));
 
         var matchStarted = evtsMatch2.OfType<MatchStarted>().Single();
         Assert.NotNull(matchStarted);

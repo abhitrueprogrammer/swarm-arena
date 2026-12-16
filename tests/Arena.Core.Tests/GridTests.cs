@@ -37,8 +37,8 @@ public class GridTests
         bool success = grid.TryPlace(3, 4, entity);
 
         Assert.True(success);
-        Assert.Equal(3, entity.X);
-        Assert.Equal(4, entity.Y);
+        Assert.Equal(3, entity.Position.X);
+        Assert.Equal(4, entity.Position.Y);
         Assert.Equal(99, grid.FreeCount);
         Assert.False(grid.IsFree(3, 4));
         Assert.Same(entity, grid.GetEntityAt(3, 4));
@@ -105,8 +105,8 @@ public class GridTests
         bool success = grid.TryMove(3, 2, entity);
 
         Assert.True(success);
-        Assert.Equal(3, entity.X);
-        Assert.Equal(2, entity.Y);
+        Assert.Equal(3, entity.Position.X);
+        Assert.Equal(2, entity.Position.Y);
         Assert.True(grid.IsFree(2, 2));
         Assert.False(grid.IsFree(3, 2));
         Assert.Same(entity, grid.GetEntityAt(3, 2));
@@ -124,8 +124,8 @@ public class GridTests
         bool success = grid.TryMove(3, 2, e1);
 
         Assert.False(success);
-        Assert.Equal(2, e1.X);
-        Assert.Equal(2, e1.Y);
+        Assert.Equal(2, e1.Position.X);
+        Assert.Equal(2, e1.Position.Y);
         Assert.Same(e1, grid.GetEntityAt(2, 2));
         Assert.Same(e2, grid.GetEntityAt(3, 2));
     }
@@ -138,20 +138,20 @@ public class GridTests
         grid.TryPlace(5, 5, entity);
 
         Assert.True(grid.TryMove(entity, Direction.Right));
-        Assert.Equal(6, entity.X);
-        Assert.Equal(5, entity.Y);
+        Assert.Equal(6, entity.Position.X);
+        Assert.Equal(5, entity.Position.Y);
 
         Assert.True(grid.TryMove(entity, Direction.Up));
-        Assert.Equal(6, entity.X);
-        Assert.Equal(4, entity.Y);
+        Assert.Equal(6, entity.Position.X);
+        Assert.Equal(4, entity.Position.Y);
 
         Assert.True(grid.TryMove(entity, Direction.Left));
-        Assert.Equal(5, entity.X);
-        Assert.Equal(4, entity.Y);
+        Assert.Equal(5, entity.Position.X);
+        Assert.Equal(4, entity.Position.Y);
 
         Assert.True(grid.TryMove(entity, Direction.Down));
-        Assert.Equal(5, entity.X);
-        Assert.Equal(5, entity.Y);
+        Assert.Equal(5, entity.Position.X);
+        Assert.Equal(5, entity.Position.Y);
     }
 
     [Fact]
