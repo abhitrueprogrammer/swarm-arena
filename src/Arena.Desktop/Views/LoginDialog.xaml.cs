@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Arena.Desktop.ViewModel;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Windows;
@@ -13,13 +14,21 @@ using System.Windows.Shapes;
 namespace Arena.Desktop.Views
 {
     /// <summary>
-    /// Interaction logic for Window1.xaml
+    /// Interaction logic for LoginDialog.xaml
     /// </summary>
-    public partial class Window1 : Window
+    public partial class LoginDialog : Window
     {
-        public Window1()
+        public LoginDialog(LoginViewModel viewModel)
         {
             InitializeComponent();
+            DataContext = viewModel;
+            viewModel.LoginSucceeded += (_, _) => DialogResult = true;
+        }
+        private void LoginButton_Click(object sender, RoutedEventArgs e)
+        {
+            // DataContext check not really needed, just for convention
+            if (DataContext is LoginViewModel vm)
+                vm.SubmitCommand.Execute(PasswordBox.Password);
         }
     }
 }

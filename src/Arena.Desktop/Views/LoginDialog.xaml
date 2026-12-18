@@ -36,11 +36,11 @@
         <PasswordBox x:Name="PasswordBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,12"/>
 
         <CheckBox Grid.Row="2" Grid.Column="1" Content="Register?" Margin="0,0,0,12"
-              IsChecked="{Binding IsRegister}"/>
+              IsChecked="{Binding IsRegisterMode}"/>
 
         <Button Grid.Row="3" Grid.ColumnSpan="2" Content="Login" Padding="0,8" Margin="0,0,0,12"
-            Command="{Binding LoginCommand}"
-            CommandParameter="{Binding ElementName=PasswordBox}"/>
+            IsDefault="True"
+            Click="LoginButton_Click"/>
 
         <TextBlock Grid.Row="4" Grid.ColumnSpan="2" Foreground="Red" TextWrapping="Wrap"
                Text="{Binding ErrorMessage}"/>
@@ -49,11 +49,30 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <TextBox Grid.Column="0" Margin="0,0,8,0"
                  Text="{Binding ServerUrl, UpdateSourceTrigger=PropertyChanged}"/>
-            <Button Grid.Column="1" Content="Check server" Padding="12,4"
-                Command="{Binding SetServerUrlCommand}"/>
+
+            <!-- ping status dot -->
+            <Ellipse Grid.Column="1" Width="12" Height="12" Margin="0,0,8,0" VerticalAlignment="Center">
+                <Ellipse.Style>
+                    <Style TargetType="Ellipse">
+                        <Setter Property="Fill" Value="Gray"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding PingStatus}" Value="Reachable">
+                                <Setter Property="Fill" Value="LimeGreen"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding PingStatus}" Value="Unreachable">
+                                <Setter Property="Fill" Value="Red"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Ellipse.Style>
+            </Ellipse>
+
+            <Button Grid.Column="2" Content="Check server" Padding="12,4"
+                Command="{Binding CheckServerCommand}"/>
         </Grid>
     </Grid>
 

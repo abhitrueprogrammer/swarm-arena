@@ -1,23 +1,20 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Text;
 
 namespace Arena.Desktop.ViewModel
 {
     public sealed class LoginSucceededEventArgs(string username, int playerId) : EventArgs
     {
-        public string Username { get; } = username; public int PlayerId { get; } = playerId; }
-    
+        public string Username { get; } = username; public int PlayerId { get; } = playerId;
+    }
+
     public enum PingStatus
     {
         Unknown,
         Reachable,
         Unreachable
     }
-    internal partial class LoginViewModel(IArenaConnectionService arenaConnectionService, IArenaAuthService authService) : ObservableObject
+    public partial class LoginViewModel(IArenaConnectionService arenaConnectionService, IArenaAuthService authService) : ObservableObject
     {
         public event EventHandler<LoginSucceededEventArgs>? LoginSucceeded;
 
@@ -40,64 +37,70 @@ namespace Arena.Desktop.ViewModel
         bool isBusy = false;
 
         [RelayCommand]
-        async Task CheckServerCommand()
+        async Task CheckServer()
         {
-            isBusy = true;
-            errorMessage = "";
-            pingStatus = PingStatus.Unknown;
+            IsBusy = true;
+            ErrorMessage = "";
+            PingStatus = PingStatus.Unknown;
             try
             {
-                var pingResult = await authService.PingAsync(serverUrl);
-                pingStatus = pingResult ? PingStatus.Reachable : PingStatus.Unreachable;
+                var pingResult = await authService.PingAsync(ServerUrl);
+                PingStatus = pingResult ? PingStatus.Reachable : PingStatus.Unreachable;
             }
             catch (Exception ex)
             {
-                pingStatus = PingStatus.Unreachable;
-                errorMessage = $"Error checking server: {ex.Message}";
+                PingStatus = PingStatus.Unreachable;
+                ErrorMessage = $"Error checking server: {ex.Message}";
             }
             finally
             {
-                isBusy = false;
+                IsBusy = false;
             }
         }
         [RelayCommand]
         private async Task Submit(string password, CancellationToken ct)
         {
-            
-                if (string.IsNullOrWhiteSpace(password))
-                {
-                    errorMessage = "Password cannot be empty.";
-                    return;
-                }
-                else if (password.Length < 6)
-                {
-                    errorMessage = "Password must be at least 6 characters long.";
-                    return;
-                }
+            ErrorMessage = "";
+            IsBusy = true;
+            if (string.IsNullOrWhiteSpace(password))
+            {
+                ErrorMessage = "Password cannot be empty.";
+                return;
+            }
+            else if (password.Length < 6)
+            {
+                ErrorMessage = "Password must be at least 6 characters long.";
+                return;
+            }
 
-                if (isRegisterMode)
-                {
-                    try
-                    {
-
-                        await authService.RegisterAsync(serverUrl, email, password, ct);
-                    }
-                    catch (Exception ex)
-                    {
-                        errorMessage = $"Error registering user: {ex.Message}";
-                        return;
-                    }
-                }
+            if (IsRegisterMode)
+            {
                 try
                 {
-                    await authService.LoginAsync(serverUrl, email, password, ct);
-                    var (username, playerId) = await authService.GetMeAsync(ct);
-                    LoginSucceeded?.Invoke(this, new(username, playerId));                
+
+                    await authService.RegisterAsync(ServerUrl, Email, password, ct);
+                }
                 catch (Exception ex)
                 {
-                    errorMessage = $"Error logging in: {ex.Message}";
+                    ErrorMessage = $"Error registering user: {ex.Message}";
                     return;
-                } 
+                }
+            }
+            try
+            {
+                await authService.LoginAsync(ServerUrl, Email, password, ct);
+                var (username, playerId) = await authService.GetMeAsync(ct);
+                LoginSucceeded?.Invoke(this, new(username, playerId));
+            }
+            catch (Exception ex)
+            {
+                ErrorMessage = $"Error logging in: {ex.Message}";
+                return;
+            }
+            finally
+            {
+                IsBusy = false;
+            }
         }
     }
 }

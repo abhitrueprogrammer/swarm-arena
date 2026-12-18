@@ -1,4 +1,6 @@
 ﻿using Arena.Desktop.Services;
+using Arena.Desktop.ViewModel;
+using Arena.Desktop.Views;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using System.Configuration;
@@ -23,6 +25,8 @@ public partial class App : Application
 
     private static void ConfigureServices(ServiceCollection services)
     {
+        services.AddTransient<LoginViewModel>();
+        services.AddTransient<LoginDialog>();
         services.AddHttpClient("ArenaAuth");
         services.AddLogging();
         _ = services.AddSingleton<IArenaConnectionService, ArenaConnectionService>();
@@ -36,7 +40,10 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-
+        DispatcherUnhandledException += (sender, args) =>
+        {
+            MessageBox.Show($"An unhandled exception occurred: {args.Exception.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        };
         // Handle and log unhandled exceptions
         var mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
         MainWindow = mainWindow;
