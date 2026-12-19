@@ -65,7 +65,8 @@ Do not recreate these — inject and call them from your ViewModels:
 1. **`src/Arena.Desktop/ViewModel/ArenaViewModel.cs`**
    - `[ObservableProperty]` fields: `LatestSnapshot` (`GridSnapshot?`), `LocalPlayerId` (`int`), `SelectedEntityId` (`int?`), `SelectedEntity` (`EntitySnapshot?`), `MatchId`, `ShowCoordinates`, `ShowHealthBars`, `ShowEffects`.
    - Subscribes to `IArenaConnectionService.TickReceived` → calls `TickStateCoalescer.Publish(grid, events)`.
-   - When `Publish` returns `true`, schedules one UI drain via `Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Render, ...)` (calling `ResetDrainFlag()` if aborted/failed) to call `TryConsume(...)` and update `LatestSnapshot`.
+   - When `Publish` returns `true`, schedules one UI drain via `Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Render, ...)` (calling `ResetDrainFlag()` if aborted/failed) to call `TryConsume(...)`, update `LatestSnapshot`, and refresh `SelectedEntity` (clearing `SelectedEntityId`/`SelectedEntity` if the entity dies or disappears).
+   - `OnSelectedEntityIdChanged` resolves `SelectedEntity` immediately from `LatestSnapshot` on click instead of waiting for the next tick.
 
 2. **`src/Arena.Desktop/ViewModel/MainViewModel.cs`**
    - `[ObservableProperty]` fields: `Arena` (`ArenaViewModel`), `ConnectionState`, `ServerUrl`, `Username`, `PlayerId`, `IsSpectatorOnly`.
@@ -76,7 +77,7 @@ Do not recreate these — inject and call them from your ViewModels:
 3. **`src/Arena.Desktop/MainWindow.xaml` & `MainWindow.xaml.cs`**
    - 3-column tactical shell (`MinWidth="1180"`, `MinHeight="760"`):
      - Top status bar: connection badge (`ConnectionState`), `ServerUrl`, `Username`, `PlayerId`, `MatchId`, `[Connect / Logout]`, `[Pause All Bots]`, `[Spectator Only]` toggle, grid display toggles.
-     - 3-column body: Left placeholder (Phase 3 `EntityRosterView`), Center `Viewbox` placeholder for `ArenaGridCanvas`, Right top/bottom placeholders (Phase 4 `LeaderboardView` & `EventFeedView`).
+     - 3-column body: Left placeholder (Phase 3 `EntityRosterView`), Center `ArenaGridCanvas` filling the column directly (no `Viewbox`), Right top/bottom placeholders (Phase 4 `LeaderboardView` & `EventFeedView`).
      - Bottom bar: selected entity stats bound to `Arena.SelectedEntity`.
    - Register `AddSingleton<ArenaViewModel>()` and `AddSingleton<MainViewModel>()` in `App.xaml.cs`.
 
@@ -93,23 +94,31 @@ Do not recreate these — inject and call them from your ViewModels:
 ### Files to Create / Update
 1. **`src/Arena.Desktop/Controls/ArenaGridCanvas.cs`** *(custom `FrameworkElement` overriding `OnRender`)*
    - Pre-create and `.Freeze()` all static `Pen`, `Brush`, `Typeface`, and 16–32 color player `Brush[]` palette (no allocations or LINQ inside `OnRender`).
-   - Dependency Properties: `Snapshot`, `LocalPlayerId`, `SelectedEntityId`, `ShowCoordinates`, `ShowHealthBars`.
-   - Render order: light board (`#F8FAFC`) + 1px grid (`#CBD5E1`) → optional coordinate labels → entities (colored by `PlayerId`, local ownership ring, selection reticle, 3px HP bar, `#Id` label when tile >= `18px`).
-   - Mouse handling: `OnMouseLeftButtonDown` / `OnMouseMove` maps pixel `(x, y)` → `(tileX, tileY)` in O(1), looks up `GridSnapshot.GetEntityAt(tileX, tileY)`, updates `SelectedEntityId`, and shows hover tooltip.
+   - Dependency Properties (all registered with `FrameworkPropertyMetadataOptions.AffectsRender`): `Snapshot`, `LocalPlayerId`, `SelectedEntityId` (`BindsTwoWayByDefault`), `ShowCoordinates`, `ShowHealthBars`.
+   - Compute tile size and board origin directly from `ActualWidth` / `ActualHeight` (no `Viewbox`, so 1px lines and the `>= 18px` label threshold match rendered pixels).
+   - Pixel snapping: use a `GuidelineSet` plus DPI-aware half-pixel offset (`0.5 / dpiScale`) for 1px grid lines (`SnapsToDevicePixels` does not apply to manual `DrawingContext` calls).
+   - Render order: transparent hit-test fill → light board (`#F8FAFC`) + 1px grid (`#CBD5E1`) → optional cached coordinate labels → living entities (`if (!entity.IsAlive) continue;`, colored by `PlayerId`, local ownership ring, 3px HP bar using `DefaultMaxHealth = 100` ratio thresholds, cached `#Id` label when tile >= `18px`, selection reticle).
+   - Cache `FormattedText` for `#Id` labels per entity ID and coordinate labels per grid dimension/DPI (invalidate in `OnDpiChanged`).
+   - Mouse handling: `OnMouseLeftButtonDown` / `OnMouseMove` maps pixel `(x, y)` → `(tileX, tileY)` in O(1), looks up `GridSnapshot.GetEntityAt(tileX, tileY)`, updates `SelectedEntityId` (clearing on empty click), and reuses a single `ToolTip` updated only when the hovered tile or entity snapshot changes.
 
 2. **`src/Arena.Desktop/MainWindow.xaml`**
-   - Place `<controls:ArenaGridCanvas ... />` inside the center `Viewbox` and bind its Dependency Properties to `Arena.*` (`SelectedEntityId` as `Mode=TwoWay`).
+   - Place `<controls:ArenaGridCanvas ... />` directly in `Grid.Column="2"` (no `Viewbox`) and bind its Dependency Properties to `Arena.*` (`SelectedEntityId` as `Mode=TwoWay`).
+
+### Deferred / Out of Scope for v1
+- **Movement interpolation:** server ticks at 50 ms (~20 Hz), so discrete tile-to-tile updates are fine for v1. Revisit later only if visual smoothing is needed.
+- **`MaxHealth` on `GridSnapshot`:** HP bar currently assumes `DefaultMaxHealth = 100` with ratio thresholds (`> 0.6`, `>= 0.25`). Don't change `Arena.Contracts` unless variable max health is introduced.
 
 ### Stage 3 Manual Verification
-- [ ] Entities from `Arena.Bot.Worker` render and move smoothly on the 32×32 grid.
-- [ ] Clicking an entity draws the selection reticle and updates bottom-bar stats.
-- [ ] Hovering an entity shows `Id`, `PlayerId`, `Health`, `Kills`, `Deaths`, `AttackPower`.
-- [ ] Resizing/dragging `MainWindow` for 10 seconds causes zero UI freeze.
+- [ ] Entities from `Arena.Bot.Worker` render clearly and update tile-to-tile on the 32×32 grid.
+- [ ] Clicking an entity draws the selection reticle and immediately updates bottom-bar stats; clicking empty space or entity death/removal clears selection.
+- [ ] Hovering an entity shows `Id`, `PlayerId`, `Health`, `Kills`, `Deaths`, `AttackPower` (and updates live while hovering if HP changes).
+- [ ] Resizing/dragging `MainWindow` for 10 seconds causes zero UI freeze and keeps grid lines crisp.
 
 ---
 
 ## Key WPF Rules to Remember
 - **UI Thread vs Background Thread:** SignalR's `TickReceived` and `StateChanged` fire off the UI thread — always route updates through `TickStateCoalescer` / `Dispatcher.BeginInvoke`.
 - **`PasswordBox` Security:** Never bind `PasswordBox.Password` directly in XAML; pass it from code-behind into `SubmitCommand` at submit time.
-- **`.Freeze()` Brushes/Pens:** Always freeze static drawing resources in `ArenaGridCanvas` so 60 FPS rendering doesn't churn memory.
+- **`.Freeze()` Brushes/Pens:** Always freeze static drawing resources in `ArenaGridCanvas` so rendering doesn't churn memory.
+- **No `Viewbox` + Explicit `AffectsRender`:** Let `ArenaGridCanvas` compute tile size from `ActualWidth`/`ActualHeight`, snap 1px lines with a `GuidelineSet` + half-pixel offset, and register every visual `DependencyProperty` with `FrameworkPropertyMetadataOptions.AffectsRender`.
 - **DI Lifetimes:** `ArenaAuthService`, `ArenaConnectionService`, `TickStateCoalescer`, `ArenaViewModel`, and `MainViewModel` are **Singletons**; `LoginViewModel` and `LoginDialog` are **Transient** so each login prompt starts fresh.

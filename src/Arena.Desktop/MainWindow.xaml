@@ -4,6 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:Arena.Desktop"
+        xmlns:controls="clr-namespace:Arena.Desktop.Controls"
         mc:Ignorable="d"
         Title="Arena" Height="760" Width="1180" MinHeight="760" MinWidth="1180">
 
@@ -121,8 +122,7 @@
             <Border Grid.Column="0" Grid.ColumnSpan="2"/>
 
             <!-- Center -->
-            <Viewbox Grid.Column="2"/>
-
+            <controls:ArenaGridCanvas Grid.Column="2" Snapshot="{Binding Arena.LatestSnapshot}"/>
             <!-- Right: top and bottom -->
             <Grid Grid.Column="3">
                 <Grid.RowDefinitions>
