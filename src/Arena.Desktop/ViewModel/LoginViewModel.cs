@@ -90,6 +90,7 @@ namespace Arena.Desktop.ViewModel
             {
                 await authService.LoginAsync(ServerUrl, Email, password, ct);
                 var (username, playerId) = await authService.GetMeAsync(ct);
+                await arenaConnectionService.ConnectAsync(ServerUrl, ct);
                 LoginSucceeded?.Invoke(this, new(username, playerId));
             }
             catch (Exception ex)

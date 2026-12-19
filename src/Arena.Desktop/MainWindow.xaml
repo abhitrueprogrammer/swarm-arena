@@ -5,8 +5,134 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:Arena.Desktop"
         mc:Ignorable="d"
-        Title="MainWindow" Height="450" Width="800">
-    <Grid>
+        Title="Arena" Height="760" Width="1180" MinHeight="760" MinWidth="1180">
 
-    </Grid>
+    <DockPanel LastChildFill="True">
+
+        <!-- TOP BAR -->
+        <Border DockPanel.Dock="Top" Padding="8,6"
+                Background="#FF2B2B2B" BorderBrush="#FF444444" BorderThickness="0,0,0,1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" CornerRadius="10" Padding="10,2" Margin="0,0,12,0"
+                        VerticalAlignment="Center">
+                    <TextBlock Text="{Binding ConnectionState}" Foreground="White"/>
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="Gray"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ConnectionState}" Value="Connected">
+                                    <Setter Property="Background" Value="SeaGreen"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding ConnectionState}" Value="Disconnected">
+                                    <Setter Property="Background" Value="Firebrick"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                </Border>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding ServerUrl}" Foreground="White" Margin="0,0,12,0"/>
+                    <TextBlock Text="{Binding Username}"  Foreground="White" Margin="0,0,12,0"/>
+                    <TextBlock Text="{Binding PlayerId}"  Foreground="White" Margin="0,0,12,0"/>
+                    <TextBlock Text="{Binding MatchId}"   Foreground="White"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                    <ToggleButton Content="Spectator Only" IsChecked="{Binding IsSpectatorOnly}"
+                                  Margin="0,0,6,0" Padding="8,3"/>
+                    <Button Content="Pause All Bots" Command="{Binding PauseAllBotsCommand}"
+                            Margin="0,0,6,0" Padding="8,3"/>
+                    <Button Content="Logout" Command="{Binding LogoutCommand}"
+                            Padding="8,3"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- BOTTOM BAR -->
+        <StatusBar DockPanel.Dock="Bottom" Background="#FF2B2B2B" Foreground="White">
+            <StatusBarItem>
+                <StackPanel Orientation="Horizontal"
+                    DataContext="{Binding Arena.SelectedEntity}">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+
+                    <TextBlock Margin="6,0">
+                <Run Text="Entity #"/><Run Text="{Binding Id, Mode=OneWay}"/>
+                <Run Text=" (Player "/><Run Text="{Binding PlayerId, Mode=OneWay}"/><Run Text=")"/>
+                    </TextBlock>
+
+                    <TextBlock Margin="6,0">
+                <Run Text="HP "/><Run Text="{Binding Health, Mode=OneWay}"/>
+                    </TextBlock>
+
+                    <TextBlock Margin="6,0">
+                <Run Text="ATK "/><Run Text="{Binding AttackPower, Mode=OneWay}"/>
+                    </TextBlock>
+
+                    <TextBlock Margin="6,0">
+                <Run Text="Pos ("/><Run Text="{Binding X, Mode=OneWay}"/><Run Text=", "/><Run Text="{Binding Y, Mode=OneWay}"/><Run Text=")"/>
+                    </TextBlock>
+
+                    <TextBlock Margin="6,0">
+                <Run Text="K/D "/><Run Text="{Binding Kills, Mode=OneWay}"/><Run Text="/"/><Run Text="{Binding Deaths, Mode=OneWay}"/>
+                    </TextBlock>
+
+                    <TextBlock Margin="6,0" Text="Alive">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsAlive}" Value="False">
+                                        <Setter Property="Text" Value="Dead"/>
+                                        <Setter Property="Foreground" Value="IndianRed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+            </StatusBarItem>
+        </StatusBar>
+
+        <!-- BODY (must be last) -->
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="73*"/>
+                <ColumnDefinition Width="45*"/>
+                <ColumnDefinition Width="354*"/>
+                <ColumnDefinition Width="118*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Left -->
+            <Border Grid.Column="0" Grid.ColumnSpan="2"/>
+
+            <!-- Center -->
+            <Viewbox Grid.Column="2"/>
+
+            <!-- Right: top and bottom -->
+            <Grid Grid.Column="3">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <Border Grid.Row="0"/>
+                <Border Grid.Row="1"/>
+            </Grid>
+        </Grid>
+
+    </DockPanel>
 </Window>

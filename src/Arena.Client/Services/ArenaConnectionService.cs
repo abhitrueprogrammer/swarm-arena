@@ -3,17 +3,40 @@ using Arena.Contracts;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.Logging;
 
+/// <summary>
+/// SignalR-backed implementation of <see cref="IArenaConnectionService"/> that authenticates
+/// hub connections via <see cref="IArenaAuthService"/> and forwards hub broadcasts and commands.
+/// </summary>
 public class ArenaConnectionService(ILogger<ArenaConnectionService> logger, IArenaAuthService authService) : IArenaConnectionService
 {
     private HubConnection? _connection;
     private ConnectionState _state = ConnectionState.Disconnected;
+
+    /// <inheritdoc />
     public ConnectionState State => _state;
 
+    /// <inheritdoc />
     public event Action<ConnectionState>? StateChanged;
+
+    /// <inheritdoc />
     public event Action<Exception?>? Closed;
+
+    /// <inheritdoc />
     public event Action<GridSnapshot, IReadOnlyList<Event>>? TickReceived;
+
+    /// <inheritdoc />
     public event Action<LeaderboardEntry[]>? LeaderboardReceived;
+
+    /// <inheritdoc />
     public event Action<string>? MessageReceived;
+
+    /// <summary>
+    /// Connects to <c>/ArenaHub</c> on <paramref name="serverUrl"/> using bearer tokens from <see cref="IArenaAuthService"/>
+    /// and enables automatic reconnect. Disposes the hub connection and resets <see cref="State"/> to
+    /// <see cref="ConnectionState.Disconnected"/> if startup fails.
+    /// </summary>
+    /// <param name="serverUrl">Base URL of the Arena server.</param>
+    /// <param name="ct">Token to cancel connection startup.</param>
     public async Task ConnectAsync(string serverUrl, CancellationToken ct = default)
     {
         _connection = new HubConnectionBuilder()
@@ -78,6 +101,7 @@ public class ArenaConnectionService(ILogger<ArenaConnectionService> logger, IAre
                 TickReceived?.Invoke(grid, events);
             });
     }
+    /// <inheritdoc />
     public async Task AttackAsync(int entityID, Direction direction, CancellationToken ct = default)
     {
         if (_connection is null)
@@ -89,6 +113,7 @@ public class ArenaConnectionService(ILogger<ArenaConnectionService> logger, IAre
    direction,
    ct);
     }
+    /// <inheritdoc />
     public async Task MoveAsync(int entityID, Direction direction, CancellationToken ct = default)
     {
         if (_connection is null)
@@ -100,6 +125,7 @@ public class ArenaConnectionService(ILogger<ArenaConnectionService> logger, IAre
     direction,
     ct);
     }
+    /// <inheritdoc />
     public async Task SkipAsync(int entityID, CancellationToken ct = default)
     {
 
@@ -108,6 +134,7 @@ public class ArenaConnectionService(ILogger<ArenaConnectionService> logger, IAre
             entityID,
             ct);
     }
+    /// <inheritdoc />
     public async Task SpawnAsync(CancellationToken ct = default)
     {
 
@@ -117,6 +144,7 @@ public class ArenaConnectionService(ILogger<ArenaConnectionService> logger, IAre
 
 
     // not logout, just disconnect from the hub. Logout is handled by the auth service.
+    /// <inheritdoc />
     public async Task DisconnectAsync(CancellationToken ct = default)
     {
         if (_connection is not null)
@@ -129,6 +157,10 @@ public class ArenaConnectionService(ILogger<ArenaConnectionService> logger, IAre
 
     }
 
+    /// <summary>
+    /// Disposes the underlying <see cref="HubConnection"/> if active and transitions <see cref="State"/>
+    /// to <see cref="ConnectionState.Disconnected"/>.
+    /// </summary>
     public async ValueTask DisposeAsync()
     {
         if (_connection is not null)

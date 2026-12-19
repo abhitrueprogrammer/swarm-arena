@@ -18,11 +18,24 @@ namespace Arena.Desktop.Views
     /// </summary>
     public partial class LoginDialog : Window
     {
+        public string ServerUrl { get; private set; } = string.Empty;
+        public string Username { get; private set; } = string.Empty;
+        public int PlayerId { get; private set; }
         public LoginDialog(LoginViewModel viewModel)
         {
+
             InitializeComponent();
+            // tell which model is bindings
             DataContext = viewModel;
-            viewModel.LoginSucceeded += (_, _) => DialogResult = true;
+            viewModel.LoginSucceeded += (_, e) =>
+            {
+                ServerUrl = viewModel.ServerUrl.Trim();
+                Username = e.Username;
+                PlayerId = e.PlayerId;
+                DialogResult = true;
+                Close();
+
+            };
         }
         private void LoginButton_Click(object sender, RoutedEventArgs e)
         {

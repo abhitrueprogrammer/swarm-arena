@@ -63,9 +63,9 @@ Do not recreate these — inject and call them from your ViewModels:
 
 ### Files to Create / Update
 1. **`src/Arena.Desktop/ViewModel/ArenaViewModel.cs`**
-   - `[ObservableProperty]` fields: `LatestSnapshot` (`GridSnapshot?`), `LocalPlayerId` (`int`), `SelectedEntityId` (`int?`), `SelectedEntity` (`EntitySnapshot?`), `EstimatedTick` (`long`), `MatchId` / tick label (`"Live (awaiting event)"` → `~Tick N`), `ShowCoordinates`, `ShowHealthBars`, `ShowEffects`.
+   - `[ObservableProperty]` fields: `LatestSnapshot` (`GridSnapshot?`), `LocalPlayerId` (`int`), `SelectedEntityId` (`int?`), `SelectedEntity` (`EntitySnapshot?`), `MatchId`, `ShowCoordinates`, `ShowHealthBars`, `ShowEffects`.
    - Subscribes to `IArenaConnectionService.TickReceived` → calls `TickStateCoalescer.Publish(grid, events)`.
-   - When `Publish` returns `true`, schedules one UI drain via `Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Render, ...)` (calling `ResetDrainFlag()` if aborted/failed) to call `TryConsume(...)` and update `LatestSnapshot` + `EstimatedTick`.
+   - When `Publish` returns `true`, schedules one UI drain via `Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Render, ...)` (calling `ResetDrainFlag()` if aborted/failed) to call `TryConsume(...)` and update `LatestSnapshot`.
 
 2. **`src/Arena.Desktop/ViewModel/MainViewModel.cs`**
    - `[ObservableProperty]` fields: `Arena` (`ArenaViewModel`), `ConnectionState`, `ServerUrl`, `Username`, `PlayerId`, `IsSpectatorOnly`.
@@ -75,14 +75,14 @@ Do not recreate these — inject and call them from your ViewModels:
 
 3. **`src/Arena.Desktop/MainWindow.xaml` & `MainWindow.xaml.cs`**
    - 3-column tactical shell (`MinWidth="1180"`, `MinHeight="760"`):
-     - Top status bar: connection badge (`ConnectionState`), `ServerUrl`, `Username`, `PlayerId`, `MatchId` + tick label, `[Connect / Logout]`, `[Pause All Bots]`, `[Spectator Only]` toggle, grid display toggles.
+     - Top status bar: connection badge (`ConnectionState`), `ServerUrl`, `Username`, `PlayerId`, `MatchId`, `[Connect / Logout]`, `[Pause All Bots]`, `[Spectator Only]` toggle, grid display toggles.
      - 3-column body: Left placeholder (Phase 3 `EntityRosterView`), Center `Viewbox` placeholder for `ArenaGridCanvas`, Right top/bottom placeholders (Phase 4 `LeaderboardView` & `EventFeedView`).
      - Bottom bar: selected entity stats bound to `Arena.SelectedEntity`.
    - Register `AddSingleton<ArenaViewModel>()` and `AddSingleton<MainViewModel>()` in `App.xaml.cs`.
 
 ### Stage 2 Manual Verification
 - [ ] Log in via `LoginDialog` → `MainWindow` top bar updates with `Connected`, `ServerUrl`, `Username`, and `PlayerId`.
-- [ ] Run `Arena.Bot.Worker` → tick label transitions from `"Live (awaiting event)"` to incrementing `~Tick N`.
+- [ ] Run `Arena.Bot.Worker` → `LatestSnapshot` updates live as ticks arrive from the server.
 - [ ] Stop/restart `Arena.Server` → `ConnectionState` transitions `Reconnecting` / `Disconnected` without exceptions.
 - [ ] Click `[Connect / Logout]` → disconnects cleanly and re-opens `LoginDialog`.
 

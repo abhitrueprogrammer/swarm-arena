@@ -24,12 +24,17 @@ Migrate DB
 dotnet ef database update
 ```
 1. How to run server:
+Run redis:
+`docker compose up -d`
 
+Run server with: 
 `dotnet run --project src/Arena.Server`
 
 ## Play game: 
 2. Run your client:
   `dotnet run --project src/Arena.Bot.Worker -- --Auth:Email=bot2@arena.local --Auth:Password=Passw0rd!`
+
+  `dotnet run --project src/Arena.Desktop`
 
 ## Debug:
 

@@ -26,7 +26,8 @@ public partial class App : Application
     private static void ConfigureServices(ServiceCollection services)
     {
         services.AddTransient<LoginViewModel>();
-        services.AddTransient<LoginDialog>();
+        services.AddSingleton<ArenaViewModel>();
+        services.AddSingleton<MainWindowViewModel>();
         services.AddHttpClient("ArenaAuth");
         services.AddLogging();
         _ = services.AddSingleton<IArenaConnectionService, ArenaConnectionService>();
@@ -34,6 +35,7 @@ public partial class App : Application
         services.AddSingleton<IArenaAuthService>(sp => new ArenaAuthService(
     sp.GetRequiredService<IHttpClientFactory>().CreateClient("ArenaAuth"),
     sp.GetRequiredService<ILogger<ArenaAuthService>>()));
+        services.AddTransient<LoginDialog>();
         services.AddSingleton<MainWindow>();
     }
 

@@ -19,7 +19,7 @@
 
 2. **3-Column Tactical `MainWindow.xaml` Shell**
    - `MinWidth="1180"`, `MinHeight="760"`.
-   - Top status bar: connection badge (`ConnectionState`), `ServerUrl`, `Username` & `PlayerId`, current `MatchId` + tick label (`"Live (awaiting event)"` until first event with `Tick` arrives, then `~Tick N`), `[Connect / Logout]`, `[Pause All Bots]`, `[Spectator Only]` toggle, grid display toggles (coordinates, HP bars, FX).
+   - Top status bar: connection badge (`ConnectionState`), `ServerUrl`, `Username` & `PlayerId`, current `MatchId`, `[Connect / Logout]`, `[Pause All Bots]`, `[Spectator Only]` toggle, grid display toggles (coordinates, HP bars, FX).
    - 3-column body (`*` / `2*` / `*` or fixed sidebars `280px` | `*` | `320px`):
      - Left: placeholder `ContentControl` / panel for Phase 3 `EntityRosterView`.
      - Center: `Viewbox` or aspect-preserving container hosting `ArenaGridCanvas`.
@@ -41,7 +41,7 @@
    - `OnMouseLeftButtonDown` / `OnMouseMove`: map pixel `(x, y)` to grid `(tileX, tileY)` in O(1), lookup entity via `GridSnapshot.GetEntityAt(tileX, tileY)`, set `SelectedEntityId` on click, update hover tooltip (`Id`, `PlayerId`, `Health`, `Kills`, `Deaths`, `AttackPower`).
 
 4. **UI Frame Pump (`ArenaViewModel` + `TickStateCoalescer`)**
-   - Wire `TickStateCoalescer` callback to `Dispatcher.BeginInvoke(DispatcherPriority.Render, ...)` (or `CompositionTarget.Rendering` dirty flag capped at `60 FPS`) to call `TryConsume`, update `ArenaViewModel.LatestSnapshot`, track estimated tick (`+1` per tick consumed, synced whenever an `Event.Tick > 0` arrives), and trigger `ArenaGridCanvas.InvalidateVisual()`.
+   - Wire `TickStateCoalescer` callback to `Dispatcher.BeginInvoke(DispatcherPriority.Render, ...)` (or `CompositionTarget.Rendering` dirty flag capped at `60 FPS`) to call `TryConsume`, update `ArenaViewModel.LatestSnapshot`, and trigger `ArenaGridCanvas.InvalidateVisual()`.
    - Reconnect button / logout flow cleanly disconnects SignalR and re-opens `LoginDialog`.
 
 ## Verification
