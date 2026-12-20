@@ -41,7 +41,7 @@
 6. **Optional Non-Breaking Server Enhancements (Separate PR)**
    - Expose `DisconnectEntity(int entityId)` on `ArenaHub` wiring to existing `DisconnectCommand` so individual bots can be despawned from the WPF roster.
    - Add `Tick` and `MatchId` properties to `GridSnapshot` so mid-match joiners see exact match progress immediately.
-   - Add `GET /api/state/json` returning `ArenaStateResponse` for unauthenticated spectating without SignalR login.
+   - Add a read-only anonymous SignalR hub `SpectatorHub : Hub<IArenaClient>` mapped at `/SpectatorHub` (no `[Authorize]`, no `SpawnEntity` / `Move` / `Attack` / `Skip` methods) for unauthenticated live spectating. Update `ArenaBroadcaster` and `LeaderboardBroadcaster` to also broadcast `OnTick` and `OnLeaderboard` to `IHubContext<SpectatorHub, IArenaClient>` so spectators receive full 20 Hz snapshots, events, and leaderboard pushes without relaxing auth on `ArenaHub`. *(Keep any HTTP `GET /api/state/json` endpoint strictly for debugging, tooling, or initial snapshot fetches—not live polling.)*
    - Spawn power-ups in `ArenaObject.Step` (using existing `PowerUpSpawned`/`PowerUpPicked` events) and add a power-up render layer to `ArenaGridCanvas`.
    - Enable `MessagePack` protocol on both `Arena.Server` and `src/Arena.Client/Services/ArenaConnectionService.cs` if payload optimization is needed.
 

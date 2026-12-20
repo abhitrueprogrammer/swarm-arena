@@ -31,8 +31,7 @@ public sealed class EntityOrchestrator(int playerId,  Action<int, Exception>? on
 
             if (!_strategies.TryGetValue(entity.Id, out var strategy))
             {
-                onStrategyError?.Invoke(entity.Id, new InvalidOperationException("No strategy found for entity"));
-                //figure out how to log this once
+
                 continue;
             }
 

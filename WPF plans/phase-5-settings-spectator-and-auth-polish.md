@@ -6,7 +6,7 @@
 - `src/Arena.Desktop/Models/UserSettings.cs`
 - `src/Arena.Desktop/Services/UserSettingsService.cs`
 - `src/Arena.Desktop/ViewModels/LoginViewModel.cs` (update)
-- Spectator mode wiring in `src/Arena.Desktop/ViewModels/MainViewModel.cs` & `EntityRosterViewModel.cs`
+- Spectator mode wiring in `src/Arena.Desktop/ViewModel/MainWindowViewModel.cs` & `EntityRosterViewModel.cs`
 
 ## Implementation Steps
 
@@ -24,10 +24,12 @@
    - Load on startup in `App.xaml.cs` / `LoginViewModel`; save on preference change and clean shutdown.
 
 3. **Read-Only Spectator Mode**
-   - Add `IsSpectatorMode` toggle in top bar (or login option):
+   - Wire `IsSpectatorOnly` toggle in top bar (already defined on `MainWindowViewModel` and bound in `MainWindow.xaml`):
      - Connects to `/ArenaHub` after auth without spawning entities.
      - Disables `Spawn 1`, `Fill to 10`, and any manual control inputs while active.
+     - If toggled **on** after bots are already spawned, keeps existing bots running (does not auto-despawn or auto-pause them); only locks spawn and manual controls, keeping `Pause All Bots` available (with a visual indicator that owned bots are still active).
      - Still renders live `GridSnapshot`, Standings, Global Top 5, Event Feed, and entity inspection.
+     - *(Unauthenticated live spectating without login is handled via a separate read-only `/SpectatorHub` SignalR hub in Phase 6—not HTTP polling.)*
 
 4. **Unit Tests**
    - `tests/Arena.Client.Tests/ArenaAuthServiceTests.cs`: `/refresh` triggered within 60s of expiry; `ValidationProblemDetails` error extraction.

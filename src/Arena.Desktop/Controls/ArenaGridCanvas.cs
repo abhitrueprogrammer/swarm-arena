@@ -2,6 +2,8 @@
 using System.Collections.Generic;
 using System.Text;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using Arena.Contracts;
@@ -10,6 +12,8 @@ namespace Arena.Desktop.Controls
 {
     public class ArenaGridCanvas : FrameworkElement
     {
+        private readonly ToolTip _hoverTip = new() { Placement = PlacementMode.Relative };
+        private (int Col, int Row) _hoverTile = (-1, -1);   // last tile the mouse was over; (-1, -1) = none
         private const int MaxHealth = 100;     // the snapshot has no max health, so this is an assumption
         private const double BarHeight = 5;    // includes a 1px dark border around the fill
         private readonly record struct BoardLayout(double Left, double Top, double Tile, int Columns, int Rows);
@@ -38,7 +42,7 @@ namespace Arena.Desktop.Controls
         nameof(LocalPlayerID),
         typeof(int),
         typeof(ArenaGridCanvas),
-        new FrameworkPropertyMetadata(0, FrameworkPropertyMetadataOptions.AffectsRender));
+        new FrameworkPropertyMetadata(-1, FrameworkPropertyMetadataOptions.AffectsRender));
 
         public static readonly DependencyProperty SelectedEntityIdProperty =
     DependencyProperty.Register(
@@ -85,7 +89,8 @@ namespace Arena.Desktop.Controls
         public ArenaGridCanvas()
         {
             SizeChanged += (_, _) => InvalidateVisual();
-            SelectedEntityId = 1; // TEMP: remove
+            _hoverTip.PlacementTarget = this;
+
         }
         protected override void OnRender(DrawingContext dc)
         {
@@ -140,6 +145,12 @@ namespace Arena.Desktop.Controls
                     DrawHealthBar(dc, rect, entity.Health);
 
                 }
+                else
+                {
+                    dc.PushOpacity(0.5);
+                    dc.DrawRectangle(BrushForPlayer(entity.PlayerId), null, rect);
+                    dc.Pop();
+                }
                 if (entity.PlayerId == LocalPlayerID && rect.Width > 2 * _ownerPen.Thickness)
                 {
                     double half = _ownerPen.Thickness / 2;
@@ -155,17 +166,46 @@ namespace Arena.Desktop.Controls
             }
 
         }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            Point p = e.GetPosition(this);
+
+            TryGetTile(p, out int col, out int row);          // (-1, -1) when off the board
+            if ((col, row) == _hoverTile) return;             // same tile as last time: do nothing
+            _hoverTile = (col, row);
+
+            var entity = col >= 0 ? Snapshot?.GetEntityAt(col, row) : null;
+            if (entity is null) { _hoverTip.IsOpen = false; return; }
+
+            _hoverTip.Content =
+                $"#{entity.Id}  Player {entity.PlayerId}\nHP {entity.Health}  ATK {entity.AttackPower}\nK/D {entity.Kills}/{entity.Deaths}";
+            _hoverTip.HorizontalOffset = p.X + 14;            // just right of and below the cursor
+            _hoverTip.VerticalOffset = p.Y + 14;
+            _hoverTip.IsOpen = true;
+        }
+        protected override void OnMouseLeave(MouseEventArgs e)
+        {
+            base.OnMouseLeave(e);
+            _hoverTile = (-1, -1);
+            _hoverTip.IsOpen = false;
+        }
+        private bool TryGetTile(Point p, out int col, out int row)
+        {
+            col = row = -1;
+            if (_layout.Tile <= 0) return false;
+
+            double x = p.X - _layout.Left, y = p.Y - _layout.Top;
+            if (x < 0 || y < 0) return false;                       // left of or above the board
+
+            col = (int)(x / _layout.Tile);
+            row = (int)(y / _layout.Tile);
+            return col < _layout.Columns && row < _layout.Rows;     // false if past the right or bottom edge
+        }
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
         {
             base.OnMouseLeftButtonDown(e);
-            if (_layout.Tile <= 0) return;
-
-            Point p = e.GetPosition(this);
-            double x = p.X - _layout.Left, y = p.Y - _layout.Top;
-            if (x < 0 || y < 0) return;
-
-            int col = (int)(x / _layout.Tile), row = (int)(y / _layout.Tile);
-            if (col >= _layout.Columns || row >= _layout.Rows) return;
+            if (!TryGetTile(e.GetPosition(this), out int col, out int row)) return;
 
             SelectedEntityId = Snapshot?.GetEntityAt(col, row)?.Id;
         }
