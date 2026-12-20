@@ -93,9 +93,10 @@
                 <Run Text="K/D "/><Run Text="{Binding Kills, Mode=OneWay}"/><Run Text="/"/><Run Text="{Binding Deaths, Mode=OneWay}"/>
                     </TextBlock>
 
-                    <TextBlock Margin="6,0" Text="Alive">
+                    <TextBlock Margin="6,0">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
+                                <Setter Property="Text" Value="Alive"/>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsAlive}" Value="False">
                                         <Setter Property="Text" Value="Dead"/>
@@ -122,7 +123,7 @@
             <Border Grid.Column="0" Grid.ColumnSpan="2"/>
 
             <!-- Center -->
-            <controls:ArenaGridCanvas Grid.Column="2" Snapshot="{Binding Arena.LatestSnapshot}" LocalPlayerID="{Binding LocalPlayerID}"/>
+            <controls:ArenaGridCanvas Grid.Column="2" Snapshot="{Binding Arena.LatestSnapshot}" LocalPlayerID="{Binding LocalPlayerID}" SelectedEntityId="{Binding Arena.SelectedEntityId}"/>
             <!-- Right: top and bottom -->
             <Grid Grid.Column="3">
                 <Grid.RowDefinitions>

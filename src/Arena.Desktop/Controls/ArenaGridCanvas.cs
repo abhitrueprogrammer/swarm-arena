@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Text;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
 using Arena.Contracts;
 
@@ -9,10 +10,10 @@ namespace Arena.Desktop.Controls
 {
     public class ArenaGridCanvas : FrameworkElement
     {
-        private const int Cells = 32;
         private const int MaxHealth = 100;     // the snapshot has no max health, so this is an assumption
         private const double BarHeight = 5;    // includes a 1px dark border around the fill
-
+        private readonly record struct BoardLayout(double Left, double Top, double Tile, int Columns, int Rows);
+        private BoardLayout _layout = new BoardLayout(0, 0, 0, 0, 0);
         private static readonly Brush _barBackBrush = MakeBrush(Color.FromRgb(0x0F, 0x17, 0x2A));    // #0F172A dark navy
         private static readonly Brush _healthHighBrush = MakeBrush(Color.FromRgb(0x22, 0xC5, 0x5E)); // #22C55E green
         private static readonly Brush _healthMidBrush = MakeBrush(Color.FromRgb(0xF5, 0x9E, 0x0B));  // #F59E0B amber
@@ -39,6 +40,14 @@ namespace Arena.Desktop.Controls
         typeof(ArenaGridCanvas),
         new FrameworkPropertyMetadata(0, FrameworkPropertyMetadataOptions.AffectsRender));
 
+        public static readonly DependencyProperty SelectedEntityIdProperty =
+    DependencyProperty.Register(
+        nameof(SelectedEntityId),
+        typeof(int?),
+        typeof(ArenaGridCanvas),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender | FrameworkPropertyMetadataOptions
+.BindsTwoWayByDefault));
+
         public int LocalPlayerID
         {
             get => (int)GetValue(LocalPlayerIDProperty);
@@ -50,14 +59,6 @@ namespace Arena.Desktop.Controls
             set => SetValue(SnapshotProperty, value);
         }
 
-        public static readonly DependencyProperty SelectedEntityIdProperty =
-    DependencyProperty.Register(
-        nameof(SelectedEntityId),
-        typeof(int?),
-        typeof(ArenaGridCanvas),
-        new FrameworkPropertyMetadata(
-            null,
-            FrameworkPropertyMetadataOptions.AffectsRender | FrameworkPropertyMetadataOptions.BindsTwoWayByDefault));
 
         public int? SelectedEntityId
         {
@@ -84,31 +85,46 @@ namespace Arena.Desktop.Controls
         public ArenaGridCanvas()
         {
             SizeChanged += (_, _) => InvalidateVisual();
-            SelectedEntityId = 0; // TEMP: remove
+            SelectedEntityId = 1; // TEMP: remove
         }
         protected override void OnRender(DrawingContext dc)
         {
+            var snapshot = Snapshot;
+            if (snapshot is null || snapshot.Width <= 0 || snapshot.Height <= 0)
+            {
+                _layout = default;
+                return;
+            }
             double w = ActualWidth, h = ActualHeight;
-            if (w <= 0 || h <= 0) return;
+            if (w <= 0 || h <= 0)
+            {
+                _layout = default;
+                return;
+            }
+            int cols = snapshot.Width;
+            int rows = snapshot.Height;
+            double tile = Math.Min(w / cols, h / rows); // tile size is the smaller of the two dimensions for 1 tile (tiles always square)
+            double boardW = cols * tile;
+            double boardH = rows * tile;
+            double left = (w - boardW) / 2;
+            double top = (h - boardH) / 2;
 
-            double tile = Math.Min(w, h) / Cells;
-            double board = tile * Cells;
-            double left = (w - board) / 2;
-            double top = (h - board) / 2;
+            _layout = new BoardLayout(left, top, tile, cols, rows);
             // draw background 
-            dc.DrawRectangle(_backgroundBrush, null, new Rect(left, top, board, board));
+            dc.DrawRectangle(_backgroundBrush, null, new Rect(left, top, boardW, boardH));
             // draw grid lines
-            for (int i = 0; i <= Cells; i++)
+            for (int i = 0; i <= cols; i++)
             {
                 double x = left + i * tile;
+                dc.DrawLine(_gridPen, new Point(x, top), new Point(x, top + boardH));
+            }
+            for (int i = 0; i <= rows; i++)
+            {
                 double y = top + i * tile;
-                dc.DrawLine(_gridPen, new Point(x, top), new Point(x, top + board));
-                dc.DrawLine(_gridPen, new Point(left, y), new Point(left + board, y));
+                dc.DrawLine(_gridPen, new Point(left, y), new Point(left + boardW, y));
             }
             //draw entities
             double inset = Math.Min(TileInset, tile / 5); //inset for all entities, but not more than 1/5 of tile size
-            var snapshot = Snapshot;
-            if (snapshot is null) return;
             int? selectedEntityId = SelectedEntityId;
             foreach (var entity in snapshot.Entities)
             {
@@ -138,6 +154,20 @@ namespace Arena.Desktop.Controls
                 }
             }
 
+        }
+        protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+        {
+            base.OnMouseLeftButtonDown(e);
+            if (_layout.Tile <= 0) return;
+
+            Point p = e.GetPosition(this);
+            double x = p.X - _layout.Left, y = p.Y - _layout.Top;
+            if (x < 0 || y < 0) return;
+
+            int col = (int)(x / _layout.Tile), row = (int)(y / _layout.Tile);
+            if (col >= _layout.Columns || row >= _layout.Rows) return;
+
+            SelectedEntityId = Snapshot?.GetEntityAt(col, row)?.Id;
         }
         private static void DrawHealthBar(DrawingContext dc, Rect tileRect, int health)
         {

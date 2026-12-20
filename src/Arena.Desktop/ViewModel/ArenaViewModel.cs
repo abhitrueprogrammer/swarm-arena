@@ -10,6 +10,8 @@ namespace Arena.Desktop.ViewModel
 {
     public partial class ArenaViewModel : ObservableObject
     {
+        partial void OnSelectedEntityIdChanged(int? value) => RefreshSelectedEntity();
+        partial void OnLatestSnapshotChanged(GridSnapshot value) => RefreshSelectedEntity();
         [ObservableProperty]
         GridSnapshot latestSnapshot = new GridSnapshot(32, 32, []);
 
@@ -74,6 +76,32 @@ namespace Arena.Desktop.ViewModel
             }
 
         }
+
+
+        /// <summary>
+        /// If the selected entity is missing from the latest snapshot but was previously alive,
+        /// keep it in the selection and mark it as dead so the UI can display its dead state.
+        /// If the entity is missing and was already dead, clear the selection.
+        /// This method is called whenever the selected entity ID or the latest snapshot changes.
+        /// </summary>
+        private void RefreshSelectedEntity()
+        {
+            if (SelectedEntityId is not int id)
+            {
+                SelectedEntity = null;
+                return;
+            }
+
+            var found = LatestSnapshot.Entities.FirstOrDefault(e => e.Id == id);
+            if (found is not null)
+            {
+                SelectedEntity = found;
+            }
+            else if (SelectedEntity?.Id == id && SelectedEntity.IsAlive)
+            {
+                SelectedEntity = SelectedEntity with { IsAlive = false, Health = 0 };
+            }
+        }
         private void DrainPendingTicks()
         {
             if (_coalescer.TryConsume(out var grid, out var events, out var droppedEvents))
@@ -81,10 +109,6 @@ namespace Arena.Desktop.ViewModel
                 if (grid is not null)
                 {
                     LatestSnapshot = grid;
-                    if (SelectedEntityId is int id)
-                    {
-                        SelectedEntity = grid.Entities.FirstOrDefault(e => e.Id == id);
-                    }
                 }
 
                 if (events.Count > 0)
