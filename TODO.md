@@ -122,3 +122,58 @@ Do not recreate these — inject and call them from your ViewModels:
 - **`.Freeze()` Brushes/Pens:** Always freeze static drawing resources in `ArenaGridCanvas` so rendering doesn't churn memory.
 - **No `Viewbox` + Explicit `AffectsRender`:** Let `ArenaGridCanvas` compute tile size from `ActualWidth`/`ActualHeight`, snap 1px lines with a `GuidelineSet` + half-pixel offset, and register every visual `DependencyProperty` with `FrameworkPropertyMetadataOptions.AffectsRender`.
 - **DI Lifetimes:** `ArenaAuthService`, `ArenaConnectionService`, `TickStateCoalescer`, `ArenaViewModel`, and `MainViewModel` are **Singletons**; `LoginViewModel` and `LoginDialog` are **Transient** so each login prompt starts fresh.
+
+
+
+
+**What's left, in order:**
+
+1. **Local-player border** (now)
+2. **Click selection.** A third property, `SelectedEntityId`, two-way. Mouse position to tile to entity, a selection highlight that looks different from the border, and the view model turning that ID into the live entity on every tick. Then the bottom stats bar shows it.
+3. **Hover tooltip** with the entity's details.
+4. **Optional:** the display toggles from the plan (like hiding health bars), ID labels, smooth movement, and fixing blurry lines if they ever bother you.
+5. **Run the plan's manual checks** for Stage 2 and Stage 3, including resizing the window for ten seconds with no freeze.
+
+Done already: board, grid, snapshot property, colored tiles, dead fade, inset, health bars.
+
+**Right now, the border:**
+
+1. **Add `LocalPlayerId`.** Copy your Snapshot template and change four things: the name, the type (`int`), the default (`0`), and keep `AffectsRender`. The wrapper's getter casts to `int`. Try this yourself, since it's the same template.
+
+2. **Bind it in XAML**, next to the Snapshot binding:
+
+```xml
+LocalPlayerId="{Binding Arena.LocalPlayerId}"
+```
+
+3. **Check that something actually sets `Arena.LocalPlayerId` after login.** The plan puts that in the method that applies the login. If nothing sets it, it stays 0 and the border either never shows or marks the wrong player. This is the most likely reason for a missing border.
+
+4. **Add a frozen pen** with your other static fields:
+
+```csharp
+private static readonly Pen _ownerPen = MakePen(Color.FromRgb(0xF8, 0xFA, 0xFC), 2.0); // #F8FAFC near-white, 2 thick
+```
+
+5. **Draw it** in the living branch, right after the tile's rectangle and before the health bar:
+
+```csharp
+if (entity.PlayerId == LocalPlayerId && rect.Width > 2 * _ownerPen.Thickness)
+{
+    double half = _ownerPen.Thickness / 2;
+    dc.DrawRectangle(null, _ownerPen,
+        new Rect(rect.X + half, rect.Y + half, rect.Width - 2 * half, rect.Height - 2 * half));
+}
+```
+
+The `half` pulls the border inside the tile, since a line spreads half its thickness to each side. The width check stops a tiny tile from producing a negative size, which throws an error.
+
+Dead entities don't get a border, since the code sits in the living branch. That's a fine default.
+
+**Check:**
+- Only your entities have the border.
+- Log in as a different player and the border moves to that player's entities.
+- If you see nothing, look at step 3 first, then the Output window for a binding error.
+
+One visual catch: the light gray and yellow palette colors are the weak spots for a white border. If it's hard to see on those, swap those palette entries for something darker.
+
+Tell me when it works, and we'll start selection.

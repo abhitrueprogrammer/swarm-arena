@@ -122,7 +122,7 @@
             <Border Grid.Column="0" Grid.ColumnSpan="2"/>
 
             <!-- Center -->
-            <controls:ArenaGridCanvas Grid.Column="2" Snapshot="{Binding Arena.LatestSnapshot}"/>
+            <controls:ArenaGridCanvas Grid.Column="2" Snapshot="{Binding Arena.LatestSnapshot}" LocalPlayerID="{Binding LocalPlayerID}"/>
             <!-- Right: top and bottom -->
             <Grid Grid.Column="3">
                 <Grid.RowDefinitions>
