@@ -6,13 +6,20 @@
         xmlns:local="clr-namespace:Arena.Desktop"
         xmlns:controls="clr-namespace:Arena.Desktop.Controls"
         mc:Ignorable="d"
-        Title="Arena" Height="760" Width="1180" MinHeight="760" MinWidth="1180">
+        Title="Arena"
+        Height="760"
+        Width="1180"
+        MinHeight="760"
+        MinWidth="1180">
 
     <DockPanel LastChildFill="True">
 
         <!-- TOP BAR -->
-        <Border DockPanel.Dock="Top" Padding="8,6"
-                Background="#FF2B2B2B" BorderBrush="#FF444444" BorderThickness="0,0,0,1">
+        <Border DockPanel.Dock="Top"
+                Padding="8,6"
+                Background="#FF2B2B2B"
+                BorderBrush="#FF444444"
+                BorderThickness="0,0,0,1">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -21,52 +28,81 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <Border Grid.Column="0" CornerRadius="10" Padding="10,2" Margin="0,0,12,0"
+                <Border Grid.Column="0"
+                        CornerRadius="10"
+                        Padding="10,2"
+                        Margin="0,0,12,0"
                         VerticalAlignment="Center">
-                    <TextBlock Text="{Binding ConnectionState}" Foreground="White"/>
+                    <TextBlock Text="{Binding ConnectionState}"
+                            Foreground="White"/>
                     <Border.Style>
                         <Style TargetType="Border">
-                            <Setter Property="Background" Value="Gray"/>
+                            <Setter Property="Background"
+                                    Value="Gray"/>
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding ConnectionState}" Value="Connected">
-                                    <Setter Property="Background" Value="SeaGreen"/>
+                                <DataTrigger Binding="{Binding ConnectionState}"
+                                        Value="Connected">
+                                    <Setter Property="Background"
+                                            Value="SeaGreen"/>
                                 </DataTrigger>
-                                <DataTrigger Binding="{Binding ConnectionState}" Value="Disconnected">
-                                    <Setter Property="Background" Value="Firebrick"/>
+                                <DataTrigger Binding="{Binding ConnectionState}"
+                                        Value="Disconnected">
+                                    <Setter Property="Background"
+                                            Value="Firebrick"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </Border.Style>
                 </Border>
 
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding ServerUrl}" Foreground="White" Margin="0,0,12,0"/>
-                    <TextBlock Text="{Binding Username}"  Foreground="White" Margin="0,0,12,0"/>
-                    <TextBlock Text="{Binding PlayerId}"  Foreground="White" Margin="0,0,12,0"/>
-                    <TextBlock Text="{Binding MatchId}"   Foreground="White"/>
+                <StackPanel Grid.Column="1"
+                        Orientation="Horizontal"
+                        VerticalAlignment="Center">
+                    <TextBlock Text="{Binding ServerUrl}"
+                            Foreground="White"
+                            Margin="0,0,12,0"/>
+                    <TextBlock Text="{Binding Username}"
+                            Foreground="White"
+                            Margin="0,0,12,0"/>
+                    <TextBlock Text="{Binding PlayerId}"
+                            Foreground="White"
+                            Margin="0,0,12,0"/>
+                    <TextBlock Text="{Binding MatchId}"
+                            Foreground="White"/>
                 </StackPanel>
 
-                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-                    <ToggleButton Content="Spectator Only" IsChecked="{Binding IsSpectatorOnly}"
-                                  Margin="0,0,6,0" Padding="8,3"/>
-                    <Button Content="Pause All Bots" Command="{Binding PauseAllBotsCommand}"
-                            Margin="0,0,6,0" Padding="8,3"/>
-                    <Button Content="Logout" Command="{Binding LogoutCommand}"
+                <StackPanel Grid.Column="3"
+                        Orientation="Horizontal"
+                        VerticalAlignment="Center">
+                    <ToggleButton Content="Spectator Only"
+                            IsChecked="{Binding IsSpectatorOnly}"
+                                  Margin="0,0,6,0"
+                            Padding="8,3"/>
+                    <Button Content="Pause All Bots"
+                            Command="{Binding PauseAllBotsCommand}"
+                            Margin="0,0,6,0"
+                            Padding="8,3"/>
+                    <Button Content="Logout"
+                            Command="{Binding LogoutCommand}"
                             Padding="8,3"/>
                 </StackPanel>
             </Grid>
         </Border>
 
         <!-- BOTTOM BAR -->
-        <StatusBar DockPanel.Dock="Bottom" Background="#FF2B2B2B" Foreground="White">
+        <StatusBar DockPanel.Dock="Bottom"
+                Background="#FF2B2B2B"
+                Foreground="White">
             <StatusBarItem>
                 <StackPanel Orientation="Horizontal"
-                    DataContext="{Binding Arena.SelectedEntity}">
+                            DataContext="{Binding Arena.SelectedEntity}">
                     <StackPanel.Style>
                         <Style TargetType="StackPanel">
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding}" Value="{x:Null}">
-                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                <DataTrigger Binding="{Binding}"
+                                        Value="{x:Null}">
+                                    <Setter Property="Visibility"
+                                            Value="Collapsed"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -96,11 +132,15 @@
                     <TextBlock Margin="6,0">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
-                                <Setter Property="Text" Value="Alive"/>
+                                <Setter Property="Text"
+                                        Value="Alive"/>
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsAlive}" Value="False">
-                                        <Setter Property="Text" Value="Dead"/>
-                                        <Setter Property="Foreground" Value="IndianRed"/>
+                                    <DataTrigger Binding="{Binding IsAlive}"
+                                            Value="False">
+                                        <Setter Property="Text"
+                                                Value="Dead"/>
+                                        <Setter Property="Foreground"
+                                                Value="IndianRed"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -120,10 +160,15 @@
             </Grid.ColumnDefinitions>
 
             <!-- Left -->
-            <Border Grid.Column="0" Grid.ColumnSpan="2"/>
+            <Border Grid.Column="0"
+                    Grid.ColumnSpan="2"/>
 
             <!-- Center -->
-            <controls:ArenaGridCanvas Grid.Column="2" Snapshot="{Binding Arena.LatestSnapshot}" LocalPlayerID="{Binding LocalPlayerID}" SelectedEntityId="{Binding Arena.SelectedEntityId}"/>
+            <controls:ArenaGridCanvas Grid.Column="2"
+                    Margin="8"
+                    Snapshot="{Binding Arena.LatestSnapshot}"
+                    LocalPlayerID="{Binding PlayerId}"
+                    SelectedEntityId="{Binding Arena.SelectedEntityId}"/>
             <!-- Right: top and bottom -->
             <Grid Grid.Column="3">
                 <Grid.RowDefinitions>
