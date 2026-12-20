@@ -28,9 +28,6 @@ namespace Arena.Desktop.ViewModel
         int? matchId;
 
         [ObservableProperty]
-        bool showCoordinates = true;
-
-        [ObservableProperty]
         bool showHealthBars = true;
 
         [ObservableProperty]

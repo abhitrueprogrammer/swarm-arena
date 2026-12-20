@@ -50,6 +50,8 @@
      - Store user presets/scripts under `%LocalAppData%\HeadlessArena\strategies\`.
      - Add a JSON/UI-driven `ConfigurableStrategy : IEntityStrategy` (target priority, retreat HP threshold, kite distance) and/or Roslyn C# / collectible `AssemblyLoadContext` / sandboxed script loader registering dynamic `StrategyDescriptor` entries into `StrategyRegistry` with hot-reload.
      - Before exposing `Arena.Bot.Core` as a public user SDK: normalize global namespaces (`EntityContext`, `EntityOrchestrator`, `Direction`) and add per-strategy execution timeout/watchdog guards on top of Phase 0.1's `ConcurrentDictionary` + `try/catch` isolation.
+   - **Optional Coordinate Rulers (Deferred from Phase 2)**:
+     - `ShowCoordinates` toggle + cached `0..Width-1` / `0..Height-1` edge coordinate labels (`#475569`, invalidated on `OnDpiChanged`), persisted in `UserSettings` if added.
 
 ## Verification
 - `dotnet test HeadlessArena.slnx` passes all unit tests including `ManualInputTests`.

@@ -20,7 +20,7 @@
      - `LastServerUrl`
      - `LastEmail` (**never** persist password or refresh tokens in plain text)
      - `DefaultStrategyId` (e.g., `"hunter"`)
-     - `ShowCoordinates`, `ShowHealthBars`, `ShowVisualEffects`, `AutoScrollEventFeed`
+     - `ShowHealthBars`, `ShowVisualEffects`, `AutoScrollEventFeed`
    - Load on startup in `App.xaml.cs` / `LoginViewModel`; save on preference change and clean shutdown.
 
 3. **Read-Only Spectator Mode**

@@ -63,7 +63,7 @@ Do not recreate these — inject and call them from your ViewModels:
 
 ### Files to Create / Update
 1. **`src/Arena.Desktop/ViewModel/ArenaViewModel.cs`**
-   - `[ObservableProperty]` fields: `LatestSnapshot` (`GridSnapshot?`), `LocalPlayerId` (`int`), `SelectedEntityId` (`int?`), `SelectedEntity` (`EntitySnapshot?`), `MatchId`, `ShowCoordinates`, `ShowHealthBars`, `ShowEffects`.
+   - `[ObservableProperty]` fields: `LatestSnapshot` (`GridSnapshot?`), `LocalPlayerId` (`int`), `SelectedEntityId` (`int?`), `SelectedEntity` (`EntitySnapshot?`), `MatchId`, `ShowHealthBars`, `ShowEffects`.
    - Subscribes to `IArenaConnectionService.TickReceived` → calls `TickStateCoalescer.Publish(grid, events)`.
    - When `Publish` returns `true`, schedules one UI drain via `Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Render, ...)` (calling `ResetDrainFlag()` if aborted/failed) to call `TryConsume(...)`, update `LatestSnapshot`, and refresh `SelectedEntity` (clearing `SelectedEntityId`/`SelectedEntity` if the entity dies or disappears).
    - `OnSelectedEntityIdChanged` resolves `SelectedEntity` immediately from `LatestSnapshot` on click instead of waiting for the next tick.
@@ -94,11 +94,10 @@ Do not recreate these — inject and call them from your ViewModels:
 ### Files to Create / Update
 1. **`src/Arena.Desktop/Controls/ArenaGridCanvas.cs`** *(custom `FrameworkElement` overriding `OnRender`)*
    - Pre-create and `.Freeze()` all static `Pen`, `Brush`, `Typeface`, and 16–32 color player `Brush[]` palette (no allocations or LINQ inside `OnRender`).
-   - Dependency Properties (all registered with `FrameworkPropertyMetadataOptions.AffectsRender`): `Snapshot`, `LocalPlayerId`, `SelectedEntityId` (`BindsTwoWayByDefault`), `ShowCoordinates`, `ShowHealthBars`.
+   - Dependency Properties (all registered with `FrameworkPropertyMetadataOptions.AffectsRender`): `Snapshot`, `LocalPlayerId`, `SelectedEntityId` (`BindsTwoWayByDefault`), `ShowHealthBars`.
    - Compute tile size and board origin directly from `ActualWidth` / `ActualHeight` (no `Viewbox`, so 1px lines and the `>= 18px` label threshold match rendered pixels).
    - Pixel snapping: use a `GuidelineSet` plus DPI-aware half-pixel offset (`0.5 / dpiScale`) for 1px grid lines (`SnapsToDevicePixels` does not apply to manual `DrawingContext` calls).
-   - Render order: transparent hit-test fill → light board (`#F8FAFC`) + 1px grid (`#CBD5E1`) → optional cached coordinate labels → living entities (`if (!entity.IsAlive) continue;`, colored by `PlayerId`, local ownership ring, 3px HP bar using `DefaultMaxHealth = 100` ratio thresholds, cached `#Id` label when tile >= `18px`, selection reticle).
-   - Cache `FormattedText` for `#Id` labels per entity ID and coordinate labels per grid dimension/DPI (invalidate in `OnDpiChanged`).
+   - Render order: transparent hit-test fill → light board (`#F8FAFC`) + 1px grid (`#CBD5E1`) → living entities (`if (!entity.IsAlive) continue;`, colored by `PlayerId`, local ownership ring, 3px HP bar using `DefaultMaxHealth = 100` ratio thresholds, selection reticle).
    - Mouse handling: `OnMouseLeftButtonDown` / `OnMouseMove` maps pixel `(x, y)` → `(tileX, tileY)` in O(1), looks up `GridSnapshot.GetEntityAt(tileX, tileY)`, updates `SelectedEntityId` (clearing on empty click), and reuses a single `ToolTip` updated only when the hovered tile or entity snapshot changes.
 
 2. **`src/Arena.Desktop/MainWindow.xaml`**
@@ -131,7 +130,7 @@ Do not recreate these — inject and call them from your ViewModels:
 1. **Local-player border** (now)
 2. **Click selection.** A third property, `SelectedEntityId`, two-way. Mouse position to tile to entity, a selection highlight that looks different from the border, and the view model turning that ID into the live entity on every tick. Then the bottom stats bar shows it.
 3. **Hover tooltip** with the entity's details.
-4. **Optional:** the display toggles from the plan (like hiding health bars), ID labels, smooth movement, and fixing blurry lines if they ever bother you.
+4. **Optional (moved to Phase 6):** display toggles (like hiding health bars or coordinate rulers), smooth movement, and fixing blurry lines if they ever bother you.
 5. **Run the plan's manual checks** for Stage 2 and Stage 3, including resizing the window for ten seconds with no freeze.
 
 Done already: board, grid, snapshot property, colored tiles, dead fade, inset, health bars.
