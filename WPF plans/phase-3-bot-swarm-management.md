@@ -13,8 +13,8 @@
 ## Implementation Steps
 
 1. **`BotRunnerService`** (builds on Phase 0.1's `EntityOrchestrator`)
-   - Subscribes to `ArenaConnectionService` ticks via `Channel.CreateBounded<(GridSnapshot Grid, IReadOnlyList<Event> Events)>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true })`.
-   - Background `Task` loop reads frames off the UI thread and calls `EntityOrchestrator.NextDecisions(grid, events)`.
+   - Subscribes to `ArenaConnectionService` ticks using **two separate channels** (matching `Arena.Server` and `TickStateCoalescer` so slow ticks never drop events): `Channel.CreateBounded<GridSnapshot>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true })` for the latest board snapshot, and `Channel.CreateUnbounded<IReadOnlyList<Event>>(new UnboundedChannelOptions { SingleReader = true })` (or bounded `500` with `DropOldest` for a hard cap) for events.
+   - Background `Task` loop reads the latest `GridSnapshot`, drains all queued event batches, and calls `EntityOrchestrator.NextDecisions(grid, events)` off the UI thread.
    - Entities set to `Paused` (or `Manual` in Phase 6) have their strategy removed via `EntityOrchestrator.RemoveStrategy(entityId)` so `EntityOrchestrator` skips them with zero console output.
    - Pass an `onStrategyError` callback into `EntityOrchestrator(playerId, onStrategyError)` so any strategy exception removes/pauses only that entity (`ControlMode = EntityControlMode.Paused`) and emits a fault notification (surfaced in Phase 4 `EventFeedViewModel`).
    - Dispatch resulting `MoveDecision`, `AttackDecision`, `SkipDecision` via `IArenaConnectionService`.
@@ -28,7 +28,7 @@
    - Support runtime `Register(StrategyDescriptor)` / `Unregister(string id)` (raising `StrategiesChanged`) so future user presets/scripts plug directly into UI lists.
 
 3. **`OwnedEntityState`**
-   - Observable properties: `EntityId`, `X`, `Y`, `Health`, `AttackPower`, `Kills`, `Deaths`, `IsAlive`, `DiedAtTick`, `RespawnSecondsRemaining` (computed as `Math.Max(0, (DiedAtTick + 60 - currentTick) / 20.0)`), `ControlMode` (`Bot | Paused`), `StrategyId` (e.g., `"hunter"`), `LastFaultMessage`.
+   - Observable properties: `EntityId`, `X`, `Y`, `Health`, `AttackPower`, `Kills`, `Deaths`, `IsAlive`, `DiedAtTick`, `RespawnSecondsRemaining` (computed as `Math.Max(0, (DiedAtTick + 60 - snapshot.Tick) / 20.0)` using `GridSnapshot.Tick`), `ControlMode` (`Bot | Paused`), `StrategyId` (e.g., `"hunter"`), `LastFaultMessage`.
 
 4. **`EntityRosterViewModel` Reconciliation Rules**
    - `MaxOwnedEntities = 10` (matches `ArenaObject.MaxEntitiesPerPlayer = 10`).
@@ -39,7 +39,7 @@
      - On `EntityDeathEvent` where `e.VictimPlayerId == LocalPlayerId`: mark matching `OwnedEntityState` `IsAlive = false`, `DiedAtTick = e.Tick`, increment `Deaths` / start 60-tick (`3.0s`) countdown.
      - On `EntityRespawned` where `OwnedEntities` contains `e.EntityId`: mark `IsAlive = true`, update `(X, Y)`, clear `DiedAtTick`. *(Note: `EntityRespawned` carries `EntityId`, not `PlayerId`, so match against tracked owned entity IDs.)*
      - On `EntityRemoved`: remove matching entity from roster and call `BotRunnerService.RemoveEntity(e.EntityId)` (which calls `EntityOrchestrator.RemoveStrategy(entityId)`).
-     - On `MatchEnded`: reset match entity roster/timers (`ArenaObject.ResetBoard()` clears entities).
+     - On `MatchEnded`: reset match stats/timers (`Kills`, `Deaths`, `Health = 100`, `IsAlive = true`, `DiedAtTick = null`, `RespawnSecondsRemaining = 0`) while keeping existing `OwnedEntities` and their assigned `BotRunnerService` strategies (`ArenaObject.ResetBoard()` only resets `_grid` and entity stats — it keeps `_entities` and `StartMatch()` re-places them on the next tick with no new `EntityJoined` events).
      - On SignalR `Reconnected`: reconcile owned entities from the first incoming `GridSnapshot` (`Entities.Where(e => e.PlayerId == LocalPlayerId)`) and re-sync `BotRunnerService` strategies.
 
 5. **`EntityRosterView.xaml` & Commands**

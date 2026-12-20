@@ -19,6 +19,7 @@ public sealed record GridSnapshot
 {
     private readonly IReadOnlyList<EntitySnapshot> _entities;
 
+    public int Tick { get; init; }
     public int Width { get; }
     public int Height { get; }
     public IReadOnlyList<EntitySnapshot> Entities => _entities;

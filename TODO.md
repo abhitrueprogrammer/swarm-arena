@@ -21,12 +21,6 @@ Builds the **left sidebar** (`MY SWARM`) so `Arena.Desktop` can spawn, monitor, 
 ---
 
 ## Stage 0: Finish Remaining Phase 2 Items *(Quick Cleanup)*
-- [ ] Hover tooltip in `ArenaGridCanvas.cs` (`OnMouseMove` reusing a single `ToolTip` with `(X, Y)` + entity stats).
-- [ ] Dead/missing selected entity handling in `ArenaViewModel.RefreshSelectedEntity()` (keep last-known snapshot with `IsAlive = false, Health = 0` when missing; clear `SelectedEntityId = null` on `EntityRemoved`).
-- [ ] Remove `SelectedEntityId = 1; // TEMP: remove` in `ArenaGridCanvas.cs`.
-- [ ] Set `Arena.LocalPlayerId = playerId;` inside `MainWindowViewModel.SetLoginState(...)` (needed by Phase 3 to know which entities are yours).
-- [ ] Fix the 5 `MVVMTK0034` warnings in `MainWindowViewModel.cs` (use `Arena` instead of `arena`).
-- [ ] Double-check `LoginViewModel` password minimum length (`6` vs server Identity `>= 8`).
 - [ ] Optional: dim `_gridPen` (`#666666` → ~`#333333`) and add `GuidelineSet` half-pixel snapping if lines look blurry.
 
 ---
@@ -40,7 +34,7 @@ Builds the **left sidebar** (`MY SWARM`) so `Arena.Desktop` can spawn, monitor, 
    - `sealed record StrategyDescriptor(string Id, string DisplayName, string Source, Func<IEntityStrategy> Create)`
 3. **`Models/OwnedEntityState.cs`** *(inherits `ObservableObject`)*
    - `[ObservableProperty]` fields: `EntityId`, `X`, `Y`, `Health`, `AttackPower`, `Kills`, `Deaths`, `IsAlive`, `DiedAtTick` (`int?`), `RespawnSecondsRemaining` (`double`), `ControlMode` (`EntityControlMode`), `StrategyId` (`string`), `LastFaultMessage` (`string?`).
-   - Countdown formula: `Math.Max(0, (DiedAtTick + 60 - currentTick) / 20.0)`.
+   - Countdown formula: `Math.Max(0, (DiedAtTick + 60 - snapshot.Tick) / 20.0)` (using `GridSnapshot.Tick`).
 4. **`Services/StrategyRegistry.cs`**
    - Register built-in descriptors on startup:
      - `("hunter", "Hunter", "BuiltIn", () => new HunterStrategy())`
@@ -58,15 +52,20 @@ Builds the **left sidebar** (`MY SWARM`) so `Arena.Desktop` can spawn, monitor, 
 ## Stage 2: `BotRunnerService` + Unit Tests *(Background Loop)*
 
 ### Files to Create / Update
-1. **`src/Arena.Bot.Core/EntityOrchestrator.cs`** *(small fix)*
+x. **`src/Arena.Bot.Core/EntityOrchestrator.cs`** *(small fix)*
    - Stop firing `onStrategyError` when `!_strategies.TryGetValue(...)` (or let `BotRunnerService` track paused IDs explicitly) so paused entities skip silently with zero fault spam.
 2. **`src/Arena.Desktop/Services/BotRunnerService.cs`**
-   - Subscribes to `IArenaConnectionService.TickReceived` and pushes `(grid, events)` into a bounded channel:
+   - Subscribes to `IArenaConnectionService.TickReceived` and splits snapshots from events (matching `Arena.Server` and `TickStateCoalescer` so slow ticks never silently drop events):
      ```csharp
-     Channel.CreateBounded<(GridSnapshot Grid, IReadOnlyList<Event> Events)>(
+     // Latest grid only (overwrite stale frames):
+     Channel.CreateBounded<GridSnapshot>(
          new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true })
+     // Preserve events across skipped ticks (drain all queued batches per loop iteration):
+     Channel.CreateUnbounded<IReadOnlyList<Event>>(
+         new UnboundedChannelOptions { SingleReader = true })
      ```
-   - Background `Task` loop reads frames off the UI thread and calls `EntityOrchestrator.NextDecisions(grid, events)`.
+     *(If you want a hard memory cap on the event channel too, use `BoundedChannelOptions(500) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true }`.)*
+   - Background `Task` loop waits for the next `GridSnapshot`, drains all queued event batches into a list, and calls `EntityOrchestrator.NextDecisions(grid, events)` off the UI thread.
    - Methods to control individual bots:
      - `SetStrategy(int entityId, string strategyId)` → creates fresh instance via `StrategyRegistry` and calls `AssignStrategy`.
      - `PauseEntity(int entityId)` / `RemoveEntity(int entityId)` → calls `RemoveStrategy(entityId)`.
@@ -102,14 +101,14 @@ Builds the **left sidebar** (`MY SWARM`) so `Arena.Desktop` can spawn, monitor, 
      - **`EntityDeathEvent`** (`e.VictimPlayerId == LocalPlayerId`): mark `IsAlive = false`, `Health = 0`, `DiedAtTick = e.Tick`, update `Deaths` / `RespawnSecondsRemaining` (`3.0s` countdown).
      - **`EntityRespawned`** (match by `e.EntityId` in `OwnedEntities` — event has no `PlayerId`): mark `IsAlive = true`, update `(X, Y)`, clear `DiedAtTick`.
      - **`EntityRemoved`**: remove from `OwnedEntities` and call `BotRunnerService.RemoveEntity(e.EntityId)`.
-     - **`MatchEnded`**: clear roster and reset timers (`Arena.ResetBoard()` clears entities).
+     - **`MatchEnded`**: reset match stats/timers (`Kills`, `Deaths`, `Health = 100`, `IsAlive = true`, `DiedAtTick = null`, `RespawnSecondsRemaining = 0`) while **keeping** `OwnedEntities` and their assigned `BotRunnerService` strategies (`ArenaObject.ResetBoard()` only resets `_grid` and entity stats — `_entities` carry over and `StartMatch()` re-places them next tick without emitting `EntityJoined`).
      - **SignalR `Reconnected`**: reconcile owned entities from the first incoming `GridSnapshot` and re-sync `BotRunnerService` strategies.
    - Update `RespawnSecondsRemaining` each tick while any owned entity is dead.
    - Keep `SelectedEntityId` synced with `ArenaViewModel.SelectedEntityId`.
 2. **`tests/Arena.Desktop.Tests/EntityRosterViewModelTests.cs`**
    - Enforces the 10-entity cap (`SpawnOne` / `FillToTen`).
    - Reconciles full lifecycle: `EntityJoined` → `EntityDeathEvent` (absent from snapshot, `3.0s` countdown) → `EntityRespawned` → `EntityRemoved`.
-   - `MatchEnded` clears roster; `Reconnected` re-syncs from snapshot.
+   - `MatchEnded` resets stats/timers while keeping entities and strategies; `Reconnected` re-syncs from snapshot.
    - Strategy swap pushes fresh instances and updates `ControlMode`.
 
 ### Stage 3 Verification

@@ -15,7 +15,7 @@
 2. **Wire `Arena.Client` in `Program.cs` & `Worker.cs`**
    - Register `AddHttpClient<IArenaAuthService, ArenaAuthService>()` and `IArenaConnectionService` (`ArenaConnectionService`) in `Program.cs`.
    - Keep bot-specific headless auto-register-on-`401` policy inside `Worker.cs`: call `LoginAsync(serverUrl, email, password, stoppingToken)`; if `HttpRequestException` has `HttpStatusCode.Unauthorized`, call `RegisterAsync` then `LoginAsync`, then `GetMeAsync` for `playerId` and `ConnectAsync`.
-   - Subscribe `IArenaConnectionService.TickReceived` into a `Channel.CreateBounded<(GridSnapshot Grid, IReadOnlyList<Event> Events)>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true })` processed by the worker loop (never awaiting hub `InvokeAsync` inside SignalR's callback).
+   - Subscribe `IArenaConnectionService.TickReceived` into **two separate channels** (matching `Arena.Server` and `TickStateCoalescer` so slow ticks never drop events like `EntityJoined`): `Channel.CreateBounded<GridSnapshot>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true })` for the latest snapshot, and `Channel.CreateUnbounded<IReadOnlyList<Event>>(new UnboundedChannelOptions { SingleReader = true })` (or bounded `500` with `DropOldest` for a hard cap) for events drained together in the worker loop (never awaiting hub `InvokeAsync` inside SignalR's callback).
    - Subscribe `IArenaConnectionService.Closed` to call `lifetime.StopApplication()` when `!stoppingToken.IsCancellationRequested`.
    - Delete `src/Arena.Bot.Worker/BotAuth.cs`:
      ```powershell
