@@ -64,7 +64,7 @@
                     <TextBlock Text="{Binding Username}"
                             Foreground="White"
                             Margin="0,0,12,0"/>
-                    <TextBlock Text="{Binding PlayerId}"
+                    <TextBlock Text="{Binding LocalPlayerId}"
                             Foreground="White"
                             Margin="0,0,12,0"/>
                     <TextBlock Text="{Binding MatchId}"
@@ -167,7 +167,7 @@
             <controls:ArenaGridCanvas Grid.Column="2"
                     Margin="8"
                     Snapshot="{Binding Arena.LatestSnapshot}"
-                    LocalPlayerID="{Binding PlayerId}"
+                    LocalPlayerID="{Binding Arena.LocalPlayerId}"
                     SelectedEntityId="{Binding Arena.SelectedEntityId}"/>
             <!-- Right: top and bottom -->
             <Grid Grid.Column="3">

@@ -17,7 +17,7 @@ namespace Arena.Desktop.ViewModel
     public partial class LoginViewModel(IArenaConnectionService arenaConnectionService, IArenaAuthService authService) : ObservableObject
     {
         public event EventHandler<LoginSucceededEventArgs>? LoginSucceeded;
-
+        const int passwordLength = 8;
         [ObservableProperty]
         string serverUrl = "http://localhost:5030";
 
@@ -67,9 +67,9 @@ namespace Arena.Desktop.ViewModel
                 ErrorMessage = "Password cannot be empty.";
                 return;
             }
-            else if (password.Length < 6)
+            else if (password.Length < passwordLength)
             {
-                ErrorMessage = "Password must be at least 6 characters long.";
+                ErrorMessage = $"Password must be at least {passwordLength} characters long.";
                 return;
             }
 

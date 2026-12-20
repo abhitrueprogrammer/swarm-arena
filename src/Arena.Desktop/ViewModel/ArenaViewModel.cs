@@ -33,15 +33,12 @@ namespace Arena.Desktop.ViewModel
         [ObservableProperty]
         bool showEffects = true;
 
-        private readonly IArenaConnectionService _arenaService;
         private readonly TickStateCoalescer _coalescer;
 
         public ArenaViewModel(IArenaConnectionService arenaService, TickStateCoalescer coalescer)
         {
-            ArgumentNullException.ThrowIfNull(arenaService);
             ArgumentNullException.ThrowIfNull(coalescer);
 
-            _arenaService = arenaService;
             _coalescer = coalescer;
 
             arenaService.TickReceived += OnTickReceived;
@@ -128,6 +125,11 @@ namespace Arena.Desktop.ViewModel
             {
                 MatchId = null;
             }
+            else if (e is EntityRemoved removed && removed.EntityId == SelectedEntityId)
+            {
+                SelectedEntityId = null;
+            }
+
         }
     }
 }

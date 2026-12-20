@@ -23,9 +23,6 @@ namespace Arena.Desktop.ViewModel
         string username = string.Empty;
 
         [ObservableProperty]
-        int playerId;
-
-        [ObservableProperty]
         bool isSpectatorOnly;
 
 
@@ -66,17 +63,17 @@ namespace Arena.Desktop.ViewModel
         }
         public void ResetArenaState()
         {
-            arena.LatestSnapshot = new Arena.Contracts.GridSnapshot(32, 32, []);
-            arena.LocalPlayerId = 0;
-            arena.SelectedEntityId = null;
-            arena.SelectedEntity = null;
-            arena.MatchId = null;
+            Arena.LatestSnapshot = new Arena.Contracts.GridSnapshot(32, 32, []);
+            Arena.LocalPlayerId = 0;
+            Arena.SelectedEntityId = null;
+            Arena.SelectedEntity = null;
+            Arena.MatchId = null;
         }
-        public void SetLoginState(string serverUrl, string username, int playerId)
+        public void SetLoginState(string serverUrl, string username, int localPlayerId)
         {
             ServerUrl = serverUrl;
             Username = username;
-            PlayerId = playerId;
+            Arena.LocalPlayerId = localPlayerId;
         }
         public void Dispose()
         {

@@ -5,7 +5,8 @@
 - `src/Arena.Client/Services/ArenaConnectionService.cs` (update)
 - `src/Arena.Desktop/Models/UserSettings.cs`
 - `src/Arena.Desktop/Services/UserSettingsService.cs`
-- `src/Arena.Desktop/ViewModels/LoginViewModel.cs` (update)
+- `src/Arena.Desktop/ViewModel/LoginViewModel.cs` (update)
+- `src/Arena.Desktop/Views/LoginDialog.xaml` & `LoginDialog.xaml.cs` (update)
 - Spectator mode wiring in `src/Arena.Desktop/ViewModel/MainWindowViewModel.cs` & `EntityRosterViewModel.cs`
 
 ## Implementation Steps
@@ -14,6 +15,7 @@
    - Upgrade `GetAccessTokenAsync` to `SemaphoreSlim(1, 1)`-guarded token renewal: if `DateTimeOffset.UtcNow >= _session.ExpiresAtUtc.AddSeconds(-60)`, call `POST {serverUrl}/refresh` with `{ refreshToken }` and update cached tokens (benefits both `Arena.Desktop` and `Arena.Bot.Worker`).
    - Update `ArenaConnectionService` to use a connection-scoped `CancellationTokenSource` (created in `ConnectAsync`, passed into `AccessTokenProvider` -> `GetAccessTokenAsync`, and cancelled/disposed in `DisconnectAsync` / `DisposeAsync`) so in-flight `/refresh` requests abort immediately on disconnect or shutdown rather than waiting for `HttpClient` timeout.
    - Parse ASP.NET Core Identity `ValidationProblemDetails` (`errors` dictionary) on `/register` failures and surface HTTP 423 lockout errors clearly in `LoginViewModel.ErrorMessage`.
+   - Add a show/hide password toggle icon in `LoginDialog` (code-behind only, keeping the password out of ViewModel bindings): overlay a `TextBox` (`Visibility="Collapsed"`) with `PasswordBox` and a right-aligned `ToggleButton` (`Segoe MDL2 Assets` eye glyphs or inline icon), sync text on `Checked`/`Unchecked` (restoring focus/caret), and pass the visible control's text in `LoginButton_Click`.
 
 2. **`UserSettingsService`**
    - Persist non-sensitive JSON settings to `%LocalAppData%\HeadlessArena\settings.json` (atomic write via temp file + `File.Move(..., overwrite: true)`; fall back to defaults if corrupt):
@@ -38,4 +40,5 @@
 ## Verification
 - `dotnet test HeadlessArena.slnx` passes all unit tests.
 - Close and reopen `Arena.Desktop`: verify `LastServerUrl`, `LastEmail`, and display toggles restore from `%LocalAppData%\HeadlessArena\settings.json`, with no passwords stored on disk.
+- Toggle the show/hide password icon in `LoginDialog` and confirm login submits the current password in both hidden and visible states.
 - Run Spectator mode against an active `Arena.Server` + `Arena.Bot.Worker` match and confirm spawn controls stay disabled while live telemetry renders.
