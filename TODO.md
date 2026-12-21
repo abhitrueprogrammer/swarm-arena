@@ -34,14 +34,14 @@ Builds the **left sidebar** (`MY SWARM`) so `Arena.Desktop` can spawn, monitor, 
    - `sealed record StrategyDescriptor(string Id, string DisplayName, string Source, Func<IEntityStrategy> Create)`
 3. **`Models/OwnedEntityState.cs`** *(inherits `ObservableObject`)*
    - `[ObservableProperty]` fields: `EntityId`, `X`, `Y`, `Health`, `AttackPower`, `Kills`, `Deaths`, `IsAlive`, `DiedAtTick` (`int?`), `RespawnSecondsRemaining` (`double`), `ControlMode` (`EntityControlMode`), `StrategyId` (`string`), `LastFaultMessage` (`string?`).
-   - Countdown formula: `Math.Max(0, (DiedAtTick + 60 - snapshot.Tick) / 20.0)` (using `GridSnapshot.Tick`).
+   - Countdown formula: `DiedAtTick is int diedAt ? Math.Max(0, (diedAt + 60 - snapshot.Tick) / 20.0) : 0` (using `GridSnapshot.Tick`). Add a code comment noting `Math.Clamp(..., 0, 3.0)` for later in case a `Tick = 0` rollover/placeholder snapshot is ever evaluated while `DiedAtTick` is still set.
 4. **`Services/StrategyRegistry.cs`**
-   - Register built-in descriptors on startup:
+   - Constructor takes `IEnumerable<StrategyDescriptor>` (built-ins now; future startup-loaded JSON presets/scripts plug in without changing `BotRunnerService`, `EntityRosterViewModel`, or XAML):
      - `("hunter", "Hunter", "BuiltIn", () => new HunterStrategy())`
      - `("random-walker", "Random Walker", "BuiltIn", () => new RandomWalkerStrategy())`
+   - Read-only after startup (no public `Register`, `Unregister`, or `StrategiesChanged` in Phase 3).
    - Expose `IReadOnlyList<StrategyDescriptor> Strategies`, `TryGet(string id, out StrategyDescriptor? descriptor)`, and `CreateInstance(string strategyId)`.
    - Always invoke `Create()` for a **fresh** `IEntityStrategy` instance per entity (never share stateful strategy instances across bots).
-   - Support runtime `Register(StrategyDescriptor)` / `Unregister(string id)` raising `StrategiesChanged`.
 
 ### Stage 1 Verification
 - [ ] Project builds cleanly (`dotnet build src\Arena.Desktop\Arena.Desktop.csproj`).
@@ -52,28 +52,23 @@ Builds the **left sidebar** (`MY SWARM`) so `Arena.Desktop` can spawn, monitor, 
 ## Stage 2: `BotRunnerService` + Unit Tests *(Background Loop)*
 
 ### Files to Create / Update
-x. **`src/Arena.Bot.Core/EntityOrchestrator.cs`** *(small fix)*
+1. **`src/Arena.Bot.Core/EntityOrchestrator.cs`** *(small fix)*
    - Stop firing `onStrategyError` when `!_strategies.TryGetValue(...)` (or let `BotRunnerService` track paused IDs explicitly) so paused entities skip silently with zero fault spam.
 2. **`src/Arena.Desktop/Services/BotRunnerService.cs`**
-   - Subscribes to `IArenaConnectionService.TickReceived` and splits snapshots from events (matching `Arena.Server` and `TickStateCoalescer` so slow ticks never silently drop events):
-     ```csharp
-     // Latest grid only (overwrite stale frames):
-     Channel.CreateBounded<GridSnapshot>(
-         new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true })
-     // Preserve events across skipped ticks (drain all queued batches per loop iteration):
-     Channel.CreateUnbounded<IReadOnlyList<Event>>(
-         new UnboundedChannelOptions { SingleReader = true })
-     ```
-     *(If you want a hard memory cap on the event channel too, use `BoundedChannelOptions(500) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true }`.)*
-   - Background `Task` loop waits for the next `GridSnapshot`, drains all queued event batches into a list, and calls `EntityOrchestrator.NextDecisions(grid, events)` off the UI thread.
+   - Subscribes to `IArenaConnectionService.TickReceived` and reuses a second `TickStateCoalescer` instance paired with `SemaphoreSlim(0, 1)` (acting as an async `AutoResetEvent` doorbell, woken only when `Publish` returns `true`). Gives an exact `500` individual-event cap, atomic snapshot+events handoff, and `droppedEvents` logging.
+     - Add a comment explaining why a single loop + `SemaphoreSlim(0, 1)` is used instead of a plain `TickReceived` event handler: async sends can take >50 ms and overlap across ticks, whereas one loop processes frames sequentially without overlap or `async void` hazards.
+     - Document on `EntityContext.Events` that buffered events may span multiple ticks (`e.Tick` can precede `Snapshot.Tick`).
+   - Background `Task` loop waits on `await _signal.WaitAsync(ct)`, calls `_coalescer.TryConsume(...)`, and delegates to a `private Task ProcessFrameAsync(GridSnapshot grid, IReadOnlyList<Event> events, CancellationToken ct)` helper (keeps the loop thin; can flip to `internal` later if tests need a direct seam).
+   - Hold `private volatile EntityOrchestrator? _orchestrator;` (comment noting why: avoids stale/null orchestrator references across login/logout with negligible cost at 20 Hz). Copy into a local `var orchestrator = _orchestrator;` once per tick and return if `null`.
    - Methods to control individual bots:
      - `SetStrategy(int entityId, string strategyId)` → creates fresh instance via `StrategyRegistry` and calls `AssignStrategy`.
      - `PauseEntity(int entityId)` / `RemoveEntity(int entityId)` → calls `RemoveStrategy(entityId)`.
-     - `Reset(int playerId)` → initializes/replaces the `EntityOrchestrator` for the logged-in player.
+     - `Reset(int playerId)` → replaces `_orchestrator` (or sets `null` when `playerId <= 0`) and flushes buffered state with a single `_coalescer.TryConsume(out _, out _, out _)` call (loop ignores wake-ups when `grid is null`).
    - Pass an `onStrategyError` callback into `EntityOrchestrator(playerId, onStrategyError)`:
      - Auto-pauses only the faulting entity (`RemoveStrategy(entityId)`).
-     - Raises a fault event/callback so `EntityRosterViewModel` sets `LastFaultMessage` + `ControlMode = Paused` (and Phase 4 `EventFeedViewModel` can display it).
-   - Dispatches `MoveDecision` → `MoveAsync`, `AttackDecision` → `AttackAsync`, `SkipDecision` → `SkipAsync` via `IArenaConnectionService` (guarding against disconnected state/cancellation on shutdown).
+     - Raises a fault event/callback so `EntityRosterViewModel` (marshaled onto the UI thread) sets `LastFaultMessage` + `ControlMode = Paused` (and Phase 4 `EventFeedViewModel` can display it).
+   - Dispatches `MoveDecision` → `MoveAsync`, `AttackDecision` → `AttackAsync`, `SkipDecision` → `SkipAsync` via `IArenaConnectionService`, wrapping sends in `try/catch` for `InvalidOperationException` and `OperationCanceledException` so a mid-send disconnect doesn't kill the loop.
+   - Implements `IAsyncDisposable` (cancels loop, unsubscribes `TickReceived`, disposes `SemaphoreSlim`); `App.xaml.cs`'s `_serviceProvider.DisposeAsync()` cleans it up automatically on exit.
 3. **`tests/Arena.Desktop.Tests/BotRunnerServiceTests.cs`**
    - Paused entity produces no commands and does not trigger `onStrategyError`.
    - Throwing `IEntityStrategy` pauses only that entity while other bots keep producing commands.
@@ -89,20 +84,24 @@ x. **`src/Arena.Bot.Core/EntityOrchestrator.cs`** *(small fix)*
 ### Files to Create
 1. **`src/Arena.Desktop/ViewModel/EntityRosterViewModel.cs`** *(inherits `ObservableObject`)*
    - Constants: `MaxOwnedEntities = 10`.
-   - Properties: `OwnedEntities` (`ObservableCollection<OwnedEntityState>`), `OwnedCount`, `DefaultStrategyId`, `SelectedBulkOption`, `AllPaused`, `AvailableModesAndStrategies` (built dynamically from `StrategyRegistry.Strategies` + `Paused`).
+   - External state (do **not** duplicate): read `LocalPlayerId` from `ArenaViewModel.LocalPlayerId` and `IsSpectatorOnly` from `MainWindowViewModel.IsSpectatorOnly`.
+   - Properties: `OwnedEntities` (`ObservableCollection<OwnedEntityState>`), `OwnedCount`, `DefaultStrategyId = "hunter"`, `SelectedBulkStrategy` (`StrategyDescriptor`), `AllPaused`, `Strategies` (directly from `StrategyRegistry.Strategies`), plus internal `_pendingSpawns` counter.
    - Commands (`[RelayCommand]`):
-     - `SpawnOneCommand` → calls `IArenaConnectionService.SpawnAsync()` (disabled if `OwnedCount >= 10`, disconnected, or `IsSpectatorOnly`).
-     - `FillToTenCommand` → loops `SpawnAsync()` for `10 - OwnedCount`.
-     - `ApplyToAllCommand` → applies selected strategy or `Paused` to all owned entities.
-     - `TogglePauseAllCommand` → pauses or resumes all owned bots.
+     - `SpawnOneCommand` → increments `_pendingSpawns`, calls `IArenaConnectionService.SpawnAsync()` (disabled if `OwnedCount + _pendingSpawns >= 10`, disconnected, or `IsSpectatorOnly`; no `IsSpawning` lock so valid spawns can queue freely; decrements on failed `SpawnAsync()` without crashing).
+     - `FillToTenCommand` → loops `SpawnAsync()` for `10 - (OwnedCount + _pendingSpawns)` using the same `_pendingSpawns` tracking and error handling.
+     - `ApplyToAllCommand` → applies selected `StrategyDescriptor` to all owned entities.
+     - `TogglePauseAllCommand` → pauses or resumes all owned bots (keeping each bot's `StrategyId` unchanged while paused; resuming clears `LastFaultMessage = null` and calls `BotRunnerService.SetStrategy(id, entity.StrategyId)` for a fresh instance).
+   - Fault callback handling: marshal `BotRunnerService`'s `onStrategyError` callback onto the UI thread via `Application.Current?.Dispatcher.BeginInvoke(...)` (matching `MainWindowViewModel.HandleConnectionStateChanged`) before setting `LastFaultMessage` and `ControlMode = Paused`.
    - Reconcile per drained tick (UI thread, via `TickStateCoalescer` or shared tick callback from `ArenaViewModel`):
-     - Update/add living owned entities from `GridSnapshot.Entities.Where(e => e.PlayerId == LocalPlayerId)`.
-     - **`EntityJoined`** (`e.PlayerId == LocalPlayerId`): add `OwnedEntityState` (default `Bot` + `DefaultStrategyId`) and call `BotRunnerService.SetStrategy(...)`.
-     - **`EntityDeathEvent`** (`e.VictimPlayerId == LocalPlayerId`): mark `IsAlive = false`, `Health = 0`, `DiedAtTick = e.Tick`, update `Deaths` / `RespawnSecondsRemaining` (`3.0s` countdown).
+     - Update living owned entities from `GridSnapshot.Entities.Where(e => e.PlayerId == LocalPlayerId)` (single source of truth for `Health`, `Kills`, `Deaths`). If a living owned entity is **not** already in `OwnedEntities`, add it **and** call `BotRunnerService.SetStrategy(entity.Id, DefaultStrategyId)` (note: expect an occasional 1-tick / 50 ms delay before the UI thread assigns a strategy to a brand-new entity, and dead entities at connect time won't appear until they respawn within ≤3s).
+     - **`EntityJoined`** (`e.PlayerId == LocalPlayerId`): decrement `_pendingSpawns` (clamped `>= 0`), add `OwnedEntityState` (default `Bot` + `DefaultStrategyId`) if missing, and call `BotRunnerService.SetStrategy(...)`.
+     - **`ActionCancelled`** (`Reason`/`CommandType` for `"Join"`): decrement `_pendingSpawns` (clamped `>= 0`).
+     - **`EntityDeathEvent`** (`e.VictimPlayerId == LocalPlayerId`): mark `IsAlive = false`, `Health = 0`, `DiedAtTick = e.Tick` (do **not** manually increment `Deaths` — read stats from `GridSnapshot`).
      - **`EntityRespawned`** (match by `e.EntityId` in `OwnedEntities` — event has no `PlayerId`): mark `IsAlive = true`, update `(X, Y)`, clear `DiedAtTick`.
      - **`EntityRemoved`**: remove from `OwnedEntities` and call `BotRunnerService.RemoveEntity(e.EntityId)`.
-     - **`MatchEnded`**: reset match stats/timers (`Kills`, `Deaths`, `Health = 100`, `IsAlive = true`, `DiedAtTick = null`, `RespawnSecondsRemaining = 0`) while **keeping** `OwnedEntities` and their assigned `BotRunnerService` strategies (`ArenaObject.ResetBoard()` only resets `_grid` and entity stats — `_entities` carry over and `StartMatch()` re-places them next tick without emitting `EntityJoined`).
-     - **SignalR `Reconnected`**: reconcile owned entities from the first incoming `GridSnapshot` and re-sync `BotRunnerService` strategies.
+     - **`MatchEnded`**: reset `IsAlive = true`, `DiedAtTick = null`, `RespawnSecondsRemaining = 0` while **keeping** `OwnedEntities` and their assigned `BotRunnerService` strategies; next snapshot overwrites `Health` / `Kills` / `Deaths` (`ArenaObject.ResetBoard()` only resets `_grid` and entity stats — `_entities` carry over and `StartMatch()` re-places them next tick without emitting `EntityJoined`).
+     - **Reconnect (`IArenaConnectionService.StateChanged` transitioning `Reconnecting → Connected`)**: reconcile owned entities from the next `GridSnapshot` (no separate `Reconnected` event exists on `IArenaConnectionService`). On disconnect/logout, reset `_pendingSpawns = 0`.
+   - Logout / re-login cleanup: add `ClearForLogout()` (clears `OwnedEntities`, resets `_pendingSpawns = 0`, calls `BotRunnerService.Reset(0)`). Wire `MainWindowViewModel.LogoutAsync()` to call `Roster.ClearForLogout()`, and `MainWindowViewModel.SetLoginState(...)` to call `BotRunnerService.Reset(localPlayerId)`.
    - Update `RespawnSecondsRemaining` each tick while any owned entity is dead.
    - Keep `SelectedEntityId` synced with `ArenaViewModel.SelectedEntityId`.
 2. **`tests/Arena.Desktop.Tests/EntityRosterViewModelTests.cs`**
@@ -122,19 +121,19 @@ x. **`src/Arena.Bot.Core/EntityOrchestrator.cs`** *(small fix)*
 1. **`src/Arena.Desktop/Views/Controls/EntityRosterView.xaml` & `.xaml.cs`**
    - Header: `MY SWARM ({OwnedCount} / 10)`.
    - Top buttons: `Spawn 1`, `Fill to 10`.
-   - Bulk bar: `<Registered Strategy> | Paused` ComboBox + `Apply to All`, plus `Pause All` / `Resume All` toggle.
+   - Bulk bar: `StrategyDescriptor` ComboBox (bound directly to `Strategies`) + `Apply to All`, plus separate `Pause All` / `Resume All` toggle button.
    - Scrollable per-entity card list:
      - Entity `#Id`, `(X, Y)`, HP bar (`Health/100`), `K/D`
      - Live `DEAD X.Xs` badge when `!IsAlive`
      - Fault indicator tooltip if `LastFaultMessage` is set
-     - Mode/strategy ComboBox bound to `AvailableModesAndStrategies`
+     - Strategy ComboBox (bound directly to `Strategies`) + separate **Pause / Resume** toggle button per card
    - Clicking a card sets `ArenaViewModel.SelectedEntityId`; selecting on `ArenaGridCanvas` highlights the matching card.
-2. **`src/Arena.Desktop/MainWindow.xaml`**
-   - Place `<controls:EntityRosterView .../>` inside the left column (`Grid.Column="0" Grid.ColumnSpan="2"`).
-   - Wire the top-bar `Pause All Bots` button to the real command (instead of placeholder).
+2. **`src/Arena.Desktop/ViewModel/MainWindowViewModel.cs` & `MainWindow.xaml`**
+   - Inject `EntityRosterViewModel` into `MainWindowViewModel` as `Roster` (matching `Arena`).
+   - Place `<controls:EntityRosterView DataContext="{Binding Roster}" .../>` inside the left column (`Grid.Column="0" Grid.ColumnSpan="2"`).
+   - Bind the top-bar `Pause All Bots` button to `{Binding Roster.TogglePauseAllCommand}` (instead of placeholder).
 3. **`src/Arena.Desktop/App.xaml.cs`**
-   - Register `StrategyRegistry`, `BotRunnerService`, and `EntityRosterViewModel` as singletons in DI.
-   - Dispose `BotRunnerService` cleanly on exit.
+   - Register `StrategyRegistry`, `BotRunnerService`, and `EntityRosterViewModel` as singletons in DI (`_serviceProvider.DisposeAsync()` already disposes `BotRunnerService` automatically on exit — no extra `OnExit` code needed).
 
 ### Stage 4 Manual Verification
 - [ ] Run `Arena.Server` + `Arena.Bot.Worker` + `Arena.Desktop` and log in.
@@ -149,7 +148,7 @@ x. **`src/Arena.Bot.Core/EntityOrchestrator.cs`** *(small fix)*
 ---
 
 ## Key Rules to Remember
-- **No bot logic on the UI thread:** `BotRunnerService` reads ticks from the bounded `DropOldest` channel on a background task; `EntityRosterViewModel` updates `ObservableCollection` only on the UI thread.
+- **No bot logic on the UI thread:** `BotRunnerService` coalesces ticks via `TickStateCoalescer` + `SemaphoreSlim(0, 1)` on a single background loop (preventing overlapping >50 ms sends); `EntityRosterViewModel` updates `ObservableCollection` and fault state only on the UI thread.
 - **Fresh strategy per entity:** always call `StrategyRegistry.CreateInstance(id)`—never reuse one `IEntityStrategy` instance for multiple bots.
 - **Dead entities are absent from `GridSnapshot`:** drive death/respawn state from `EntityDeathEvent` and `EntityRespawned` (matching `EntityRespawned` by `EntityId`).
 - **One fault must not kill the swarm:** `onStrategyError` pauses only the throwing entity.
