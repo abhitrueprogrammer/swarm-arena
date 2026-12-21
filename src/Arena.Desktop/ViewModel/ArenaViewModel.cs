@@ -33,14 +33,10 @@ namespace Arena.Desktop.ViewModel
         [ObservableProperty]
         bool showEffects = true;
 
-        private readonly TickStateCoalescer _coalescer;
+        private readonly TickStateCoalescer _coalescer = new();
 
-        public ArenaViewModel(IArenaConnectionService arenaService, TickStateCoalescer coalescer)
+        public ArenaViewModel(IArenaConnectionService arenaService)
         {
-            ArgumentNullException.ThrowIfNull(coalescer);
-
-            _coalescer = coalescer;
-
             arenaService.TickReceived += OnTickReceived;
         }
 

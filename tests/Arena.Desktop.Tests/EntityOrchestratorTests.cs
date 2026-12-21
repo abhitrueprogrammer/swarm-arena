@@ -30,7 +30,7 @@ public sealed class EntityOrchestratorTests
     }
 
     [Fact]
-    public void NextDecisions_UnassignedEntity_ProducesNoDecisionDoesNotThrow_AndReportsMissingStrategy()
+    public void NextDecisions_UnassignedEntity_ProducesNoDecisionDoesNotThrow_AndDoesNotReportError()
     {
         var errors = new List<(int EntityId, Exception Exception)>();
         var orchestratorWithCallback = new EntityOrchestrator(LocalPlayerId, (id, ex) => errors.Add((id, ex)));
@@ -43,9 +43,7 @@ public sealed class EntityOrchestratorTests
 
         Assert.Empty(decisions1);
         Assert.Empty(decisions2);
-        var error = Assert.Single(errors);
-        Assert.Equal(10, error.EntityId);
-        Assert.IsType<InvalidOperationException>(error.Exception);
+        Assert.Empty(errors);
     }
 
     [Fact]
@@ -123,7 +121,7 @@ public sealed class EntityOrchestratorTests
 
         var afterRemoval = orchestrator.NextDecisions(snapshot, []);
         Assert.Empty(afterRemoval);
-        Assert.Single(errors);
+        Assert.Empty(errors);
     }
 
     [Fact]

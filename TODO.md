@@ -62,7 +62,7 @@ Builds the **left sidebar** (`MY SWARM`) so `Arena.Desktop` can spawn, monitor, 
    - Hold `private volatile EntityOrchestrator? _orchestrator;` (comment noting why: avoids stale/null orchestrator references across login/logout with negligible cost at 20 Hz). Copy into a local `var orchestrator = _orchestrator;` once per tick and return if `null`.
    - Methods to control individual bots:
      - `SetStrategy(int entityId, string strategyId)` → creates fresh instance via `StrategyRegistry` and calls `AssignStrategy`.
-     - `PauseEntity(int entityId)` / `RemoveEntity(int entityId)` → calls `RemoveStrategy(entityId)`.
+     - `PauseEntity(int entityId)` → calls `RemoveStrategy(entityId)` (also used when an entity is removed).
      - `Reset(int playerId)` → replaces `_orchestrator` (or sets `null` when `playerId <= 0`) and flushes buffered state with a single `_coalescer.TryConsume(out _, out _, out _)` call (loop ignores wake-ups when `grid is null`).
    - Pass an `onStrategyError` callback into `EntityOrchestrator(playerId, onStrategyError)`:
      - Auto-pauses only the faulting entity (`RemoveStrategy(entityId)`).
@@ -98,7 +98,7 @@ Builds the **left sidebar** (`MY SWARM`) so `Arena.Desktop` can spawn, monitor, 
      - **`ActionCancelled`** (`Reason`/`CommandType` for `"Join"`): decrement `_pendingSpawns` (clamped `>= 0`).
      - **`EntityDeathEvent`** (`e.VictimPlayerId == LocalPlayerId`): mark `IsAlive = false`, `Health = 0`, `DiedAtTick = e.Tick` (do **not** manually increment `Deaths` — read stats from `GridSnapshot`).
      - **`EntityRespawned`** (match by `e.EntityId` in `OwnedEntities` — event has no `PlayerId`): mark `IsAlive = true`, update `(X, Y)`, clear `DiedAtTick`.
-     - **`EntityRemoved`**: remove from `OwnedEntities` and call `BotRunnerService.RemoveEntity(e.EntityId)`.
+     - **`EntityRemoved`**: remove from `OwnedEntities` and call `BotRunnerService.PauseEntity(e.EntityId)`.
      - **`MatchEnded`**: reset `IsAlive = true`, `DiedAtTick = null`, `RespawnSecondsRemaining = 0` while **keeping** `OwnedEntities` and their assigned `BotRunnerService` strategies; next snapshot overwrites `Health` / `Kills` / `Deaths` (`ArenaObject.ResetBoard()` only resets `_grid` and entity stats — `_entities` carry over and `StartMatch()` re-places them next tick without emitting `EntityJoined`).
      - **Reconnect (`IArenaConnectionService.StateChanged` transitioning `Reconnecting → Connected`)**: reconcile owned entities from the next `GridSnapshot` (no separate `Reconnected` event exists on `IArenaConnectionService`). On disconnect/logout, reset `_pendingSpawns = 0`.
    - Logout / re-login cleanup: add `ClearForLogout()` (clears `OwnedEntities`, resets `_pendingSpawns = 0`, calls `BotRunnerService.Reset(0)`). Wire `MainWindowViewModel.LogoutAsync()` to call `Roster.ClearForLogout()`, and `MainWindowViewModel.SetLoginState(...)` to call `BotRunnerService.Reset(localPlayerId)`.
