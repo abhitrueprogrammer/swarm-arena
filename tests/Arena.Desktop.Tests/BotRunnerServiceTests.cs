@@ -230,4 +230,39 @@ public sealed class BotRunnerServiceTests
         Assert.Equal(1, instances[0].CallCount);
         Assert.Equal(1, instances[1].CallCount);
     }
+
+    [Fact]
+    public async Task IsSuppressed_SuppressesCommandsUntilCleared()
+    {
+        var connection = new FakeArenaConnectionService();
+        var calls = 0;
+        var registry = new StrategyRegistry(
+        [
+            new StrategyDescriptor("stub", "Stub", "Test", () => new StubStrategy((e, _) =>
+            {
+                Interlocked.Increment(ref calls);
+                return new SkipDecision(e.Id);
+            }))
+        ]);
+
+        await using var runner = new BotRunnerService(connection, registry);
+        runner.Reset(LocalPlayerId);
+        runner.SetStrategy(1, "stub");
+
+        var snapshot = new GridSnapshot(32, 32, [MakeEntity(1, 2, 2)]);
+
+        runner.IsSuppressed = true;
+        connection.PublishTick(snapshot);
+        await Task.Delay(100);
+
+        Assert.Equal(0, Volatile.Read(ref calls));
+        Assert.Empty(connection.Commands);
+
+        runner.IsSuppressed = false;
+        connection.PublishTick(snapshot);
+        await connection.WaitForCommandCountAsync(1);
+
+        Assert.Equal(1, Volatile.Read(ref calls));
+        Assert.Single(connection.Commands);
+    }
 }

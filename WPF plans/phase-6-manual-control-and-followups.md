@@ -18,23 +18,22 @@
      - `S` / `Down`: `Direction.Down`
      - `A` / `Left`: `Direction.Left`
      - `D` / `Right`: `Direction.Right`
-     - Modifier check: `Shift` held OR `IsAttackMode` toggle active → `AttackAsync(selectedId, dir)`; otherwise `MoveAsync(selectedId, dir)`.
+     - Modifier check: `Shift` held → `AttackAsync(selectedId, dir)`; otherwise `MoveAsync(selectedId, dir)`.
      - `Space`: `SkipAsync(selectedId)`.
      - `Tab` / `Shift+Tab`: cycle `SelectedEntityId` forward/backward through alive owned entities.
      - `D1`–`D9`, `D0`: select owned entity index `0..9` directly.
-     - `P`: toggle global Pause/Resume for all `Bot`-mode entities.
 
 3. **Rate-Limiting / Hold-to-Move Debounce**
    - Gate manual dispatch with a minimum interval of `50 ms` per entity (do not flood SignalR on OS key-repeat).
    - Optional `HoldToMoveEnabled`: buffer latest held direction and emit at most 1 command per 50 ms tick.
 
-4. **Bottom Selected Entity Inspector & D-Pad UI**
+4. **Bottom Selected Entity Inspector**
    - Bind to `SelectedEntity`:
      - If enemy or null: show read-only stats (`#Id`, `PlayerId`, `(X, Y)`, `HP`, `ATK`, `K/D`) and disable manual controls.
-     - If owned: show stats, quick `Switch to Manual` button, `[↑] [↓] [←] [→]` buttons, `[Attack Mode]` toggle button, and `[Skip]` button (enabled when `Connected`, `IsOwned`, `IsAlive`, `ControlMode == Manual`, and not in Spectator mode).
+     - If owned: show stats and quick `Switch to Manual` button (enabled when `Connected`, `IsOwned`, `IsAlive`, and not in Spectator mode); manual movement/attack/skip are keyboard-driven (`WASD`/Arrows, `Shift` to attack, `Space` to skip).
 
 5. **Unit Tests in `tests/Arena.Desktop.Tests/ManualInputTests.cs`**
-   - Maps `W/A/S/D` and Arrows to `MoveAsync` and `Shift`/AttackMode to `AttackAsync`.
+   - Maps `W/A/S/D` and Arrows to `MoveAsync` and `Shift` to `AttackAsync`.
    - Ignores commands when selected entity is null, dead, enemy-owned, or not `Manual`.
    - Verifies rapid repeated calls within `< 50 ms` are throttled.
 

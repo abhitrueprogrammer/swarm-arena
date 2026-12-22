@@ -75,12 +75,8 @@
                         Orientation="Horizontal"
                         VerticalAlignment="Center">
                     <ToggleButton Content="Spectator Only"
-                            IsChecked="{Binding IsSpectatorOnly}"
+                            IsChecked="{Binding Roster.IsSpectatorOnly}"
                                   Margin="0,0,6,0"
-                            Padding="8,3"/>
-                    <Button Content="Pause All Bots"
-                            Command="{Binding PauseAllBotsCommand}"
-                            Margin="0,0,6,0"
                             Padding="8,3"/>
                     <Button Content="Logout"
                             Command="{Binding LogoutCommand}"

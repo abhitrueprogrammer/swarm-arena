@@ -14,6 +14,9 @@ namespace Arena.Desktop.ViewModel
         ArenaViewModel arena;
 
         [ObservableProperty]
+        EntityRosterViewModel roster;
+
+        [ObservableProperty]
         ConnectionState connectionState = ConnectionState.Disconnected;
 
         [ObservableProperty]
@@ -22,17 +25,20 @@ namespace Arena.Desktop.ViewModel
         [ObservableProperty]
         string username = string.Empty;
 
-        [ObservableProperty]
-        bool isSpectatorOnly;
 
 
-
-        public MainWindowViewModel(ArenaViewModel arena, IArenaConnectionService arenaService, IArenaAuthService authService)
+        public MainWindowViewModel(
+            ArenaViewModel arena,
+            EntityRosterViewModel roster,
+            IArenaConnectionService arenaService,
+            IArenaAuthService authService)
         {
             ArgumentNullException.ThrowIfNull(arena);
+            ArgumentNullException.ThrowIfNull(roster);
             ArgumentNullException.ThrowIfNull(arenaService);
             ArgumentNullException.ThrowIfNull(authService);
             this.arena = arena;
+            this.roster = roster;
             _arenaService = arenaService;
             _authService = authService;
             _arenaService.StateChanged += HandleConnectionStateChanged;

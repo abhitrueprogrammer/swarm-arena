@@ -11,6 +11,7 @@ public sealed class BotRunnerService : IAsyncDisposable
 {
     private readonly Task _loopTask;
     private volatile EntityOrchestrator? _entityOrchestrator; //volatile to stop it from working when logout
+    private volatile bool _isSuppressed;
     private readonly CancellationTokenSource _cts = new();
     // Single background loop + SemaphoreSlim(0, 1) instead of an async void TickReceived handler:
     // async command sends can take >50 ms and overlap across ticks, whereas one loop processes
@@ -25,6 +26,16 @@ public sealed class BotRunnerService : IAsyncDisposable
     /// Subscribers must marshal onto the UI thread before updating observable state.
     /// </summary>
     public event Action<int, Exception>? StrategyFaulted;
+
+    /// <summary>
+    /// When <see langword="true"/>, suppresses decision evaluation and outgoing commands without
+    /// modifying per-entity strategies.
+    /// </summary>
+    public bool IsSuppressed
+    {
+        get => _isSuppressed;
+        set => _isSuppressed = value;
+    }
 
     public BotRunnerService(IArenaConnectionService arenaService, StrategyRegistry strategyRegistry)
     {
@@ -65,12 +76,17 @@ public sealed class BotRunnerService : IAsyncDisposable
     private async Task ProcessFrameAsync(GridSnapshot? grid, IReadOnlyList<Event> events, CancellationToken cancellationToken)
     {
         var entityOrchestrator = _entityOrchestrator;
-        if (entityOrchestrator is null || grid is null) return;
+        if (entityOrchestrator is null || grid is null || _isSuppressed) return;
 
         var decisions = entityOrchestrator.NextDecisions(grid, events);
 
         foreach (var decision in decisions)
         {
+            if (_isSuppressed)
+            {
+                break;
+            }
+
             try
             {
                 switch (decision)

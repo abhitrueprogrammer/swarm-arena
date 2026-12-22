@@ -19,12 +19,12 @@
 
 2. **3-Column Tactical `MainWindow.xaml` Shell**
    - `MinWidth="1180"`, `MinHeight="760"`.
-   - Top status bar: connection badge (`ConnectionState`), `ServerUrl`, `Username` & `PlayerId`, current `MatchId`, `[Connect / Logout]`, `[Pause All Bots]`, `[Spectator Only]` toggle, grid display toggles (HP bars, FX).
+   - Top status bar: connection badge (`ConnectionState`), `ServerUrl`, `Username` & `PlayerId`, current `MatchId`, `[Connect / Logout]`, `[Spectator Only]` toggle, grid display toggles (HP bars, FX).
    - 3-column body (`*` / `2*` / `*` or fixed sidebars `280px` | `*` | `320px`):
      - Left: placeholder `ContentControl` / panel for Phase 3 `EntityRosterView`.
      - Center: `ArenaGridCanvas` filling the column directly (no `Viewbox`, so grid lines stay crisp and tile-size thresholds reflect rendered pixels).
      - Right: top/bottom split placeholders for Phase 4 `LeaderboardView` and `EventFeedView`.
-   - Bottom bar: basic selected-entity stats readout (expanded with optional D-pad in Phase 6).
+   - Bottom bar: basic selected-entity stats readout (expanded with manual mode toggle in Phase 6).
 
 3. **`ArenaGridCanvas` (`FrameworkElement` overriding `OnRender`)**
    - Pre-create and `.Freeze()` all static `Pen`, `Brush`, `Typeface`, and deterministic 16–32 color player `Brush[]` indexed by `PlayerId % Palette.Length` (zero per-frame brush allocations, no LINQ inside `OnRender`).

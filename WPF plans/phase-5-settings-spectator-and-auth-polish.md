@@ -26,10 +26,10 @@
    - Load on startup in `App.xaml.cs` / `LoginViewModel`; save on preference change and clean shutdown.
 
 3. **Read-Only Spectator Mode**
-   - Wire `IsSpectatorOnly` toggle in top bar (already defined on `MainWindowViewModel` and bound in `MainWindow.xaml`):
+   - Wire `Spectator Only` toggle in top bar to `Roster.IsSpectatorOnly` (owned by `EntityRosterViewModel`, avoiding a DI cycle with `MainWindowViewModel`):
      - Connects to `/ArenaHub` after auth without spawning entities.
      - Disables `Spawn 1`, `Fill to 10`, and any manual control inputs while active.
-     - If toggled **on** after bots are already spawned, keeps existing bots running (does not auto-despawn or auto-pause them); only locks spawn and manual controls, keeping `Pause All Bots` available (with a visual indicator that owned bots are still active).
+     - If toggled **on** after bots are already spawned, keeps existing bots on the board (does not despawn them) but suppresses/pauses all `BotRunnerService` command sends from this client (keeping each bot's `StrategyId` and `ControlMode` intact) and locks spawn and manual controls—so another client like `Arena.Bot.Worker` can drive without competing commands. Toggling **off** unlocks controls and resumes active `Bot`-mode bots (respecting individually paused/faulted bots).
      - Still renders live `GridSnapshot`, Standings, Global Top 5, Event Feed, and entity inspection.
      - *(Unauthenticated live spectating without login is handled via a separate read-only `/SpectatorHub` SignalR hub in Phase 6—not HTTP polling.)*
 

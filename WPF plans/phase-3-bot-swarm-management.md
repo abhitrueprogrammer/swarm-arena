@@ -50,9 +50,9 @@
 5. **`EntityRosterView.xaml` & Commands**
    - Header showing `MY SWARM ({OwnedCount} / 10)`.
    - Buttons: `Spawn 1` (disabled if `OwnedCount + _pendingSpawns >= 10`, disconnected, or Spectator mode; no `IsSpawning` lock so valid spawns can queue freely; decrements `_pendingSpawns` and catches errors on failed `SpawnAsync()`) and `Fill to 10` (loops `SpawnAsync()` for `10 - (OwnedCount + _pendingSpawns)`).
-   - Bulk bar: `StrategyDescriptor` ComboBox (bound directly to `StrategyRegistry.Strategies`) + `Apply to All`, plus separate `Pause All Bots` / `Resume All` toggle button (pausing leaves `StrategyId` unchanged; resuming clears `LastFaultMessage = null` and calls `SetStrategy(id, entity.StrategyId)` for a fresh instance).
+   - Bulk bar: `StrategyDescriptor` ComboBox (bound directly to `StrategyRegistry.Strategies`) + `Apply to All`.
    - Per-entity card list: Entity `#Id`, `(X, Y)`, HP bar (`Health/100`), `K/D`, live `DEAD X.Xs` badge when respawning, fault indicator tooltip if `LastFaultMessage` is set, strategy ComboBox bound directly to `StrategyRegistry.Strategies`, and separate **Pause / Resume** toggle button.
-   - Exposed as `Roster` on `MainWindowViewModel` (matching `Arena`), so `EntityRosterView` binds to `{Binding Roster}` and the top-bar `Pause All Bots` button binds to `{Binding Roster.TogglePauseAllCommand}`.
+   - Exposed as `Roster` on `MainWindowViewModel` (matching `Arena`), so `EntityRosterView` binds to `{Binding Roster}`.
    - Clicking a card updates `ArenaViewModel.SelectedEntityId`; clicking an owned entity on `ArenaGridCanvas` highlights its card in the roster.
 
 6. **Unit Tests in `tests/Arena.Desktop.Tests/`**
@@ -61,4 +61,4 @@
 
 ## Verification
 - `dotnet test tests/Arena.Desktop.Tests` passes `BotRunnerServiceTests` and `EntityRosterViewModelTests`.
-- Run `Arena.Desktop` against `Arena.Server` + `Arena.Bot.Worker`: click `Fill to 10`, verify 10 entities spawn, mix `Hunter` and `Random Walker`, hot-swap strategies mid-match without stutter, pause/resume all bots, and confirm dead entity 3.0s respawn countdown matches actual board respawn.
+- Run `Arena.Desktop` against `Arena.Server` + `Arena.Bot.Worker`: click `Fill to 10`, verify 10 entities spawn, mix `Hunter` and `Random Walker`, hot-swap strategies mid-match without stutter, toggle `Spectator Only` to suppress/resume bot commands, and confirm dead entity 3.0s respawn countdown matches actual board respawn.
