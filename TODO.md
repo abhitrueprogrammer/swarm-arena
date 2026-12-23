@@ -113,13 +113,13 @@ Build `src/Arena.Desktop/ViewModel/EntityRosterViewModel.cs` *(inherits `Observa
 - [x] Test in `EntityRosterViewModelTests.cs`: full lifecycle (`EntityJoined` → `EntityDeathEvent` absent from snapshot with `3.0s` countdown → `EntityRespawned` → `EntityRemoved`) and `MatchEnded` reset.
 
 ### Stage 3d: Reconnect, Logout Cleanup & Selection Sync
-- [ ] Handle `IArenaConnectionService.StateChanged`: on `Reconnecting → Connected`, reconcile owned entities from the next `GridSnapshot` (no separate `Reconnected` event exists on `IArenaConnectionService`). On disconnect/logout, reset `_pendingSpawns = 0`.
+- [x] Handle `IArenaConnectionService.StateChanged`: on `Reconnecting → Connected`, reconcile owned entities from the next `GridSnapshot` (no separate `Reconnected` event exists on `IArenaConnectionService`). On disconnect/logout, reset `_pendingSpawns = 0`.
 - [x] Add `ClearForLogout()` (clears `OwnedEntities`, resets `_pendingSpawns = 0`, calls `BotRunnerService.Reset(0)`). Wire `MainWindowViewModel.LogoutAsync()` to call `Roster.ClearForLogout()`, and `MainWindowViewModel.SetLoginState(...)` to call `BotRunnerService.Reset(localPlayerId)`.
 - [x] Use `ArenaViewModel.SelectedEntityId` directly via a two-way `SelectedEntityId` `DependencyProperty` on `EntityRosterView` (matching `ArenaGridCanvas`) instead of duplicating/forwarding it on `EntityRosterViewModel` — wired into the Stage 4 roster/detail card.
-- [ ] Test in `EntityRosterViewModelTests.cs`: reconnect re-syncs from snapshot and logout clears state / resets `_pendingSpawns`.
+- [x] Test in `EntityRosterViewModelTests.cs`: reconnect re-syncs from snapshot and logout clears state / resets `_pendingSpawns`.
 
 ### Stage 3 Verification
-- [ ] `dotnet test tests\Arena.Desktop.Tests\Arena.Desktop.Tests.csproj` passes `EntityRosterViewModelTests`.
+- [x] `dotnet test tests\Arena.Desktop.Tests\Arena.Desktop.Tests.csproj` passes `EntityRosterViewModelTests`.
 
 ---
 

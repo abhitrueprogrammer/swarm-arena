@@ -1146,4 +1146,131 @@ public sealed class EntityRosterViewModelTests
         Assert.Equal(EntityRosterViewModel.MaxOwnedEntities, roster.OwnedCount);
         Assert.DoesNotContain(roster.OwnedEntities, e => e.EntityId == 99);
     }
+
+    [Fact]
+    public async Task Reconnect_ResyncsOwnedEntitiesFromNextSnapshot_AndHealsMissedRespawn()
+    {
+        var (roster, arena, connection, runner) = CreateSut();
+        await using var _ = runner;
+        arena.LocalPlayerId = LocalPlayerId;
+        runner.Reset(LocalPlayerId);
+
+        // Entity 10 joins, then dies before reconnect.
+        connection.PublishTick(
+            MakeTickSnapshot(10, MakeDetailedSnapshotEntity(id: 10, x: 2, y: 2, health: 100)),
+            [new EntityJoined(10, 10, LocalPlayerId, 2f, 2f)]);
+        arena.DrainPendingTicks();
+
+        connection.PublishTick(
+            MakeTickSnapshot(20),
+            [new EntityDeathEvent(20, 10, [99], LocalPlayerId, [2])]);
+        arena.DrainPendingTicks();
+
+        var existing = Assert.Single(roster.OwnedEntities);
+        Assert.False(existing.IsAlive);
+        Assert.Equal(20, existing.DiedAtTick);
+        Assert.Equal(3.0, existing.RespawnSecondsRemaining, precision: 5);
+
+        // Simulate Reconnecting -> Connected; EntityRespawned for 10 and EntityJoined for 20 were missed.
+        connection.SetState(ConnectionState.Reconnecting);
+        Assert.False(roster.SpawnOneCommand.CanExecute(null));
+
+        connection.SetState(ConnectionState.Connected);
+        Assert.True(roster.SpawnOneCommand.CanExecute(null));
+
+        var postReconnectSnapshot = MakeTickSnapshot(
+            120,
+            MakeDetailedSnapshotEntity(id: 10, x: 5, y: 6, health: 90, kills: 2, deaths: 1),
+            MakeDetailedSnapshotEntity(id: 20, x: 8, y: 9, health: 100, kills: 0, deaths: 0));
+        connection.PublishTick(postReconnectSnapshot, []);
+        arena.DrainPendingTicks();
+
+        Assert.Equal(2, roster.OwnedCount);
+
+        var healed = roster.OwnedEntities.Single(e => e.EntityId == 10);
+        Assert.True(healed.IsAlive);
+        Assert.Null(healed.DiedAtTick);
+        Assert.Equal(0, healed.RespawnSecondsRemaining);
+        Assert.Equal(5, healed.X);
+        Assert.Equal(6, healed.Y);
+        Assert.Equal(90, healed.Health);
+        Assert.Equal(2, healed.Kills);
+        Assert.Equal(1, healed.Deaths);
+
+        var discovered = roster.OwnedEntities.Single(e => e.EntityId == 20);
+        Assert.True(discovered.IsAlive);
+        Assert.Equal(roster.DefaultStrategyId, discovered.StrategyId);
+        Assert.Equal(EntityControlMode.Bot, discovered.ControlMode);
+
+        // Next tick runs bots for both entities (including the newly discovered one).
+        var commandsBefore = connection.Commands.Count;
+        connection.PublishTick(postReconnectSnapshot with { Tick = 121 }, []);
+        arena.DrainPendingTicks();
+        await connection.WaitForCommandCountAsync(commandsBefore + 2);
+
+        var emittedIds = connection.Commands.Skip(commandsBefore).Select(c => c.EntityId).ToHashSet();
+        Assert.Contains(10, emittedIds);
+        Assert.Contains(20, emittedIds);
+    }
+
+    [Theory]
+    [InlineData(ConnectionState.Disconnected)]
+    [InlineData(ConnectionState.Disconnecting)]
+    public async Task ConnectionState_DisconnectedAndDisconnecting_ResetsPendingSpawns(ConnectionState targetState)
+    {
+        var (roster, _, connection, runner) = CreateSut();
+        await using var _ = runner;
+
+        for (var i = 0; i < EntityRosterViewModel.MaxOwnedEntities; i++)
+        {
+            await roster.SpawnOneCommand.ExecuteAsync(null);
+        }
+
+        Assert.Equal(EntityRosterViewModel.MaxOwnedEntities, roster._pendingSpawns);
+        Assert.False(roster.SpawnOneCommand.CanExecute(null));
+
+        connection.SetState(targetState);
+        Assert.Equal(0, roster._pendingSpawns);
+        Assert.False(roster.SpawnOneCommand.CanExecute(null));
+
+        connection.SetState(ConnectionState.Connected);
+        Assert.True(roster.SpawnOneCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task ClearForLogout_ClearsOwnedEntities_ResetsPendingSpawns_AndResetsBotRunner()
+    {
+        var (roster, arena, connection, runner) = CreateSut();
+        await using var _ = runner;
+        arena.LocalPlayerId = LocalPlayerId;
+        runner.Reset(LocalPlayerId);
+
+        await roster.SpawnOneCommand.ExecuteAsync(null);
+        Assert.Equal(1, roster._pendingSpawns);
+
+        var snapshot = MakeTickSnapshot(10, MakeDetailedSnapshotEntity(id: 42, x: 3, y: 3));
+        connection.PublishTick(snapshot, [new EntityJoined(10, 42, LocalPlayerId, 3f, 3f)]);
+        arena.DrainPendingTicks();
+
+        // Add another pending spawn so ClearForLogout must reset a non-zero counter.
+        await roster.SpawnOneCommand.ExecuteAsync(null);
+        Assert.Single(roster.OwnedEntities);
+        Assert.Equal(1, roster._pendingSpawns);
+
+        // Confirm bot runs before logout.
+        connection.PublishTick(snapshot with { Tick = 11 }, []);
+        await connection.WaitForCommandCountAsync(1);
+
+        var commandsBeforeLogout = connection.Commands.Count;
+        roster.ClearForLogout();
+
+        Assert.Empty(roster.OwnedEntities);
+        Assert.Equal(0, roster._pendingSpawns);
+        Assert.True(roster.SpawnOneCommand.CanExecute(null));
+
+        // BotRunnerService orchestrator was reset to null, so subsequent ticks emit no commands.
+        connection.PublishTick(snapshot with { Tick = 12 }, []);
+        await Task.Delay(50);
+        Assert.Equal(commandsBeforeLogout, connection.Commands.Count);
+    }
 }
