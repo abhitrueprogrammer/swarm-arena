@@ -125,32 +125,49 @@ Build `src/Arena.Desktop/ViewModel/EntityRosterViewModel.cs` *(inherits `Observa
 
 ## Stage 4: `EntityRosterView.xaml` & `MainWindow` Wiring
 
+RPG party-list layout: **compact 10-slot roster** tells you who needs attention; **one pinned fixed-height detail card** below it is where you manage the selected bot.
+
+### Build Order
+1. **Rows & selection sync** — 10 fixed rows (`SlotNumber` 1–10; `0` key = slot 10) with faint clickable empty `+ spawn` rows; two-way `SelectedEntityId` `DependencyProperty` on `EntityRosterView` bound to `Arena.SelectedEntityId` (matching `ArenaGridCanvas`).
+2. **Pinned detail card** — fixed height under the list (no layout jump when switching bots); `HP`, `K/D`, `(X, Y)` on top, then strategy ComboBox + `Pause / Resume` (`Resume` when paused/faulted). Show actual `LastFaultMessage` inline when faulted; keep card open with countdown when dead (strategy swap still enabled); show `"Press 1-9 or 0 to pick a bot"` when nothing or an enemy is selected.
+3. **State styling** — healthy bots stay quiet so troubled ones pop; show only one state per row in priority order:
+   1. `Dead` — dimmed, countdown replaces HP bar
+   2. `Faulted` — red `!`
+   3. `Paused` — `⏸`, muted bar
+   4. `Low HP` — bar amber, then red
+   5. `Fine` — quiet green
+4. **Number keys** — `1–9` select slots `1–9`, `0` selects slot `10` via `MainWindow` (ignored while focus is inside a `ComboBox` or `TextBox`).
+
 ### Files to Create / Update
 1. **`src/Arena.Desktop/Views/Controls/EntityRosterView.xaml` & `.xaml.cs`**
-   - Header: `MY SWARM ({OwnedCount} / 10)`.
-   - Top buttons: `Spawn 1`, `Fill to 10`.
-   - Bulk bar: `StrategyDescriptor` ComboBox (bound directly to `Strategies`) + `Apply to All`.
-   - Scrollable per-entity card list:
-     - Entity `#Id`, `(X, Y)`, HP bar (`Health/100`), `K/D`
-     - Live `DEAD X.Xs` badge when `!IsAlive`
-     - Fault indicator tooltip if `LastFaultMessage` is set
-     - Strategy ComboBox (bound directly to `Strategies`) + **Pause / Resume** button bound to `TogglePauseCommand` per card
-   - Clicking a card sets `ArenaViewModel.SelectedEntityId`; selecting on `ArenaGridCanvas` highlights the matching card.
-2. **`src/Arena.Desktop/ViewModel/MainWindowViewModel.cs` & `MainWindow.xaml`**
-   - Inject `EntityRosterViewModel` into `MainWindowViewModel` as `Roster` (matching `Arena`).
-   - Remove `IsSpectatorOnly` from `MainWindowViewModel` and bind the top-bar `Spectator Only` toggle to `{Binding Roster.IsSpectatorOnly}`.
-   - Place `<controls:EntityRosterView DataContext="{Binding Roster}" .../>` inside the left column (`Grid.Column="0" Grid.ColumnSpan="2"`).
+   - Top controls (kept above and separate from single-bot card controls):
+     - Header: `MY SWARM ({OwnedCount} / 10)`
+     - Buttons: `Spawn 1`, `Fill to 10`
+     - Bulk bar: `StrategyDescriptor` ComboBox (bound directly to `Strategies`) + **`Apply to active`** *(paused and faulted bots stay paused)*
+   - Spectator mode (`IsSpectatorOnly`): hide the sidebar body or replace it with a short note while active.
+   - Compact 10-slot roster (~30px/row, fixed columns so text doesn't jitter):
+     - Filled row shows only: **slot number**, **HP bar / status**, **strategy name** (`TextTrimming="CharacterEllipsis"`), **single state icon** (no `EntityId`, `(X, Y)`, or `K/D`).
+     - Empty slot shows as a faint clickable **`+ spawn`** row (cap of 10 is visible at a glance).
+   - Pinned fixed-height detail card below the list (see Build Order #2).
+   - Expose a two-way `SelectedEntityId` `DependencyProperty` on `EntityRosterView` (row click, grid click, and number key all highlight the same row, tile, and card; clicking an enemy clears the sidebar highlight and shows it in the bottom bar only).
+2. **`src/Arena.Desktop/ViewModel/MainWindowViewModel.cs` & `MainWindow.xaml` & `.xaml.cs`**
+   - `Roster` and `Arena` are already exposed as read-only properties on `MainWindowViewModel`.
+   - Bind top-bar `Spectator Only` toggle to `{Binding Roster.IsSpectatorOnly}` (already wired).
+   - Fix top-bar bindings in `MainWindow.xaml` (`{Binding Arena.LocalPlayerId}` and `{Binding Arena.MatchId}` instead of `{Binding LocalPlayerId}` / `{Binding MatchId}`).
+   - Place `<controls:EntityRosterView DataContext="{Binding Roster}" SelectedEntityId="{Binding Arena.SelectedEntityId, Mode=TwoWay}" .../>` inside the left column (`Grid.Column="0" Grid.ColumnSpan="2"`).
+   - Handle `1–9, 0` number keys in `MainWindow` (ignoring focus inside `ComboBox` / `TextBox`).
 3. **`src/Arena.Desktop/App.xaml.cs`**
-   - Register `StrategyRegistry`, `BotRunnerService`, and `EntityRosterViewModel` as singletons in DI (`_serviceProvider.DisposeAsync()` already disposes `BotRunnerService` automatically on exit — no extra `OnExit` code needed).
+   - `StrategyRegistry`, `BotRunnerService`, and `EntityRosterViewModel` are already registered as singletons (`_serviceProvider.DisposeAsync()` disposes `BotRunnerService` on exit).
 
 ### Stage 4 Manual Verification
-- [ ] Run `Arena.Server` + `Arena.Bot.Worker` + `Arena.Desktop` and log in.
-- [ ] Click `Spawn 1` → 1 entity spawns and immediately appears in `MY SWARM (1 / 10)` and on the grid.
-- [ ] Click `Fill to 10` → spawns up to 10 total and disables `Spawn 1` / `Fill to 10`.
-- [ ] Mix `Hunter` and `Random Walker`, hot-swap strategies mid-match with no UI stutter.
-- [ ] Pause one bot (stops moving, no error spam) and test `Spectator Only` suppressing/resuming bot commands.
-- [ ] Wait for a bot to die → card shows `DEAD X.Xs` counting down ~3.0s, matching its actual respawn on the grid.
-- [ ] Click a card → highlights entity on the grid & updates bottom bar; click an owned entity on the grid → highlights its card.
+- [ ] Run `Arena.Server` + `Arena.Bot.Worker` + `Arena.Desktop` and log in; confirm top bar shows `LocalPlayerId` and `MatchId`.
+- [ ] Click `Spawn 1` (or a faint `+ spawn` row) → bot appears in its slot (`1–10`) and on the grid.
+- [ ] Click `Fill to 10` → fills remaining empty slots and disables `Spawn 1` / `Fill to 10`.
+- [ ] Mix `Hunter` and `Random Walker`, use `Apply to active`, and hot-swap single-bot strategies mid-match with no UI stutter (confirm paused/faulted bots stay paused).
+- [ ] Pause one bot (shows `⏸`, muted bar, stops moving, no error spam) and confirm `Spectator Only` swaps/hides sidebar and suppresses/resumes bot commands.
+- [ ] Wait for a bot to die → row dims with countdown replacing HP bar, detail card stays open with countdown and strategy swap still working, matching actual board respawn.
+- [ ] Trigger a strategy fault → row shows red `!`, detail card shows actual `LastFaultMessage` inline and button reads `Resume`.
+- [ ] Select via row click, grid click, and `1–9` / `0` keys → all light up the same row, tile, and detail card; clicking an enemy clears sidebar highlight and shows in bottom bar only; nothing selected shows `"Press 1-9 or 0 to pick a bot"`.
 - [ ] Check logout/re-login cleans up old roster and stops old bot loop.
 
 ---

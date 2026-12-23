@@ -47,13 +47,14 @@
    - Logout / re-login cleanup: `ClearForLogout()` clears `OwnedEntities`, resets `_pendingSpawns = 0`, and calls `BotRunnerService.Reset(0)`. Wire into `MainWindowViewModel.LogoutAsync()`, and call `BotRunnerService.Reset(localPlayerId)` inside `SetLoginState(...)`.
    - Fault callback: marshal `BotRunnerService`'s `onStrategyError` callback onto the UI thread via `Application.Current?.Dispatcher.BeginInvoke(...)` (matching `MainWindowViewModel.HandleConnectionStateChanged`) before updating `LastFaultMessage` and `ControlMode = Paused`.
 
-5. **`EntityRosterView.xaml` & Commands**
-   - Header showing `MY SWARM ({OwnedCount} / 10)`.
-   - Buttons: `Spawn 1` (disabled if `OwnedCount + _pendingSpawns >= 10`, disconnected, or Spectator mode; no `IsSpawning` lock so valid spawns can queue freely; decrements `_pendingSpawns` and catches errors on failed `SpawnAsync()`) and `Fill to 10` (loops `SpawnAsync()` for `10 - (OwnedCount + _pendingSpawns)`).
-   - Bulk bar: `StrategyDescriptor` ComboBox (bound directly to `StrategyRegistry.Strategies`) + `Apply to All`.
-   - Per-entity card list: Entity `#Id`, `(X, Y)`, HP bar (`Health/100`), `K/D`, live `DEAD X.Xs` badge when respawning, fault indicator tooltip if `LastFaultMessage` is set, strategy ComboBox bound directly to `StrategyRegistry.Strategies`, and separate **Pause / Resume** toggle button.
-   - Exposed as `Roster` on `MainWindowViewModel` (matching `Arena`), so `EntityRosterView` binds to `{Binding Roster}`.
-   - Clicking a card updates `ArenaViewModel.SelectedEntityId`; clicking an owned entity on `ArenaGridCanvas` highlights its card in the roster.
+5. **`EntityRosterView.xaml` & Commands** *(RPG party-list layout: compact 10-slot roster + one pinned fixed-height detail card)*
+   - Top controls (kept above and separate from single-bot card controls): header `MY SWARM ({OwnedCount} / 10)`, `Spawn 1` (disabled if `OwnedCount + _pendingSpawns >= 10`, disconnected, or Spectator mode; no `IsSpawning` lock so valid spawns can queue freely; decrements `_pendingSpawns` and catches errors on failed `SpawnAsync()`), `Fill to 10` (loops `SpawnAsync()` for `10 - (OwnedCount + _pendingSpawns)`), and bulk bar (`StrategyDescriptor` ComboBox bound directly to `StrategyRegistry.Strategies` + **`Apply to active`**, since paused/faulted bots stay paused).
+   - Spectator mode (`IsSpectatorOnly`): hide the sidebar body or swap it for a short note.
+   - Compact 10-slot roster (~30px/row, fixed columns): filled rows use stable `SlotNumber` (`1–10`) and show only slot number, HP bar/status, strategy name (`CharacterEllipsis`), and one priority state icon (`Dead` dimmed with countdown replacing HP bar > `Faulted` red `!` > `Paused` `⏸` muted bar > `Low HP` amber/red bar > `Fine` quiet green). Empty slots show as faint clickable `+ spawn` rows.
+   - Pinned fixed-height detail card below the list: `HP`, `K/D`, `(X, Y)` up top, then strategy ComboBox + `Pause / Resume` (`Resume` when paused/faulted). Show actual `LastFaultMessage` inline when faulted; keep card open with countdown when dead (strategy swap still allowed); show `"Press 1-9 or 0 to pick a bot"` when nothing or an enemy is selected.
+   - Exposed as `Roster` on `MainWindowViewModel` (matching `Arena`), so `EntityRosterView` binds to `{Binding Roster}` with a two-way `SelectedEntityId` `DependencyProperty` bound to `{Binding Arena.SelectedEntityId, Mode=TwoWay}`.
+   - Selection has one source of truth (`ArenaViewModel.SelectedEntityId`) with three inputs: row click, grid click (`ArenaGridCanvas`), and `1–9, 0` number keys (`0` = slot 10; ignored while focused in `ComboBox`/`TextBox`). Clicking an enemy clears the sidebar highlight and shows it in the bottom bar only.
+   - Build order: (1) rows & selection sync, (2) detail card, (3) state styling, (4) number keys.
 
 6. **Unit Tests in `tests/Arena.Desktop.Tests/`**
    - `BotRunnerServiceTests`: verifies `Paused` entities are skipped and a throwing `IEntityStrategy` pauses only that entity.
