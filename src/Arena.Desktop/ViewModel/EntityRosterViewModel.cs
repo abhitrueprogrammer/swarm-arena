@@ -74,8 +74,10 @@ namespace Arena.Desktop.ViewModel
                 {
                     case EntityJoined e when e.PlayerId == localPlayerId:
                         _pendingSpawns = Math.Max(0, _pendingSpawns - 1);
-                        var joined = GetOrAddOwnedEntity(e.EntityId);
-                        (joined.X, joined.Y) = ((int)e.X, (int)e.Y);
+                        if (GetOrAddOwnedEntity(e.EntityId) is { } joined)
+                        {
+                            (joined.X, joined.Y) = ((int)e.X, (int)e.Y);
+                        }
                         break;
 
                     case ActionCancelled e when e.CommandType == "Join":
@@ -125,12 +127,15 @@ namespace Arena.Desktop.ViewModel
             {
                 foreach (var e in grid.Entities.Where(x => x.PlayerId == localPlayerId && x.Health > 0))
                 {
-                    var o = GetOrAddOwnedEntity(e.Id);
+                    if (GetOrAddOwnedEntity(e.Id) is not { } o) continue;
                     (o.X, o.Y) = ((int)e.X, (int)e.Y);
                     o.Health = e.Health;
                     o.AttackPower = e.AttackPower;
                     o.Kills = e.Kills;
                     o.Deaths = e.Deaths;
+                    o.IsAlive = true;
+                    o.DiedAtTick = null;
+                    o.RespawnSecondsRemaining = 0;
                 }
 
                 foreach (var o in OwnedEntities.Where(x => !x.IsAlive))
@@ -145,13 +150,30 @@ namespace Arena.Desktop.ViewModel
         private OwnedEntityState? FindOwnedEntity(int id) =>
             OwnedEntities.FirstOrDefault(o => o.EntityId == id);
 
-        private OwnedEntityState GetOrAddOwnedEntity(int id)
+        private int GetLowestFreeSlot()
+        {
+            for (var slot = 1; slot <= MaxOwnedEntities; slot++)
+            {
+                if (OwnedEntities.All(o => o.SlotNumber != slot))
+                {
+                    return slot;
+                }
+            }
+
+            return -1;
+        }
+
+        private OwnedEntityState? GetOrAddOwnedEntity(int id)
         {
             if (FindOwnedEntity(id) is { } existing) return existing;
+
+            var slot = GetLowestFreeSlot();
+            if (slot < 0) return null;
 
             var added = new OwnedEntityState
             {
                 EntityId = id,
+                SlotNumber = slot,
                 StrategyId = DefaultStrategyId,
                 ControlMode = EntityControlMode.Bot,
                 IsAlive = true
@@ -289,18 +311,28 @@ namespace Arena.Desktop.ViewModel
             }
         }
 
-        private void HandleConnectionStateChanged(ConnectionState _)
+        private void HandleConnectionStateChanged(ConnectionState newState)
         {
+            void ApplyStateChange()
+            {
+                if (newState is ConnectionState.Disconnected or ConnectionState.Disconnecting)
+                {
+                    _pendingSpawns = 0;
+                }
+
+                NotifySpawnCommandsCanExecuteChanged();
+            }
+
             var dispatcher = Application.Current?.Dispatcher;
             if (dispatcher is null || dispatcher.CheckAccess())
             {
-                NotifySpawnCommandsCanExecuteChanged();
+                ApplyStateChange();
                 return;
             }
 
             if (!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
             {
-                dispatcher.BeginInvoke(NotifySpawnCommandsCanExecuteChanged);
+                dispatcher.BeginInvoke(ApplyStateChange);
             }
         }
 
@@ -308,6 +340,14 @@ namespace Arena.Desktop.ViewModel
         {
             SpawnOneCommand.NotifyCanExecuteChanged();
             SpawnToMaxCommand.NotifyCanExecuteChanged();
+        }
+
+        public void ClearForLogout()
+        {
+            OwnedEntities.Clear();
+            _pendingSpawns = 0;
+            _botRunnerService.Reset(-1);
+            NotifySpawnCommandsCanExecuteChanged();
         }
     }
 

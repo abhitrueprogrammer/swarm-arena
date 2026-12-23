@@ -1,4 +1,5 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+﻿using Arena.Desktop.Services;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System;
 using System.Windows;
@@ -10,11 +11,10 @@ namespace Arena.Desktop.ViewModel
         public event EventHandler? LoginRequested;
         private readonly IArenaConnectionService _arenaService;
         private readonly IArenaAuthService _authService;
-        [ObservableProperty]
-        ArenaViewModel arena;
+        private readonly BotRunnerService _botRunnerService;
+        public ArenaViewModel Arena { get; }
 
-        [ObservableProperty]
-        EntityRosterViewModel roster;
+        public EntityRosterViewModel Roster { get; }
 
         [ObservableProperty]
         ConnectionState connectionState = ConnectionState.Disconnected;
@@ -31,16 +31,19 @@ namespace Arena.Desktop.ViewModel
             ArenaViewModel arena,
             EntityRosterViewModel roster,
             IArenaConnectionService arenaService,
+            BotRunnerService botRunnerService,
             IArenaAuthService authService)
         {
             ArgumentNullException.ThrowIfNull(arena);
             ArgumentNullException.ThrowIfNull(roster);
             ArgumentNullException.ThrowIfNull(arenaService);
             ArgumentNullException.ThrowIfNull(authService);
-            this.arena = arena;
-            this.roster = roster;
+            ArgumentNullException.ThrowIfNull(botRunnerService);
+            Arena = arena;
+            Roster = roster;
             _arenaService = arenaService;
             _authService = authService;
+            _botRunnerService = botRunnerService;
             _arenaService.StateChanged += HandleConnectionStateChanged;
         }
         [RelayCommand]
@@ -50,6 +53,7 @@ namespace Arena.Desktop.ViewModel
             _authService.Logout();
             ResetArenaState();
             SetLoginState(string.Empty, string.Empty, 0);
+            Roster.ClearForLogout();
             LoginRequested?.Invoke(this, EventArgs.Empty);
         }
 
@@ -80,6 +84,7 @@ namespace Arena.Desktop.ViewModel
             ServerUrl = serverUrl;
             Username = username;
             Arena.LocalPlayerId = localPlayerId;
+            _botRunnerService.Reset(localPlayerId);
         }
         public void Dispose()
         {

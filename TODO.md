@@ -44,8 +44,8 @@ Builds the **left sidebar** (`MY SWARM`) so `Arena.Desktop` can spawn, monitor, 
    - Always invoke `Create()` for a **fresh** `IEntityStrategy` instance per entity (never share stateful strategy instances across bots).
 
 ### Stage 1 Verification
-- [ ] Project builds cleanly (`dotnet build src\Arena.Desktop\Arena.Desktop.csproj`).
-- [ ] Calling `StrategyRegistry.CreateInstance("hunter")` twice returns two distinct instances.
+- [x] Project builds cleanly (`dotnet build src\Arena.Desktop\Arena.Desktop.csproj`).
+- [x] Calling `StrategyRegistry.CreateInstance("hunter")` twice returns two distinct instances.
 
 ---
 
@@ -101,7 +101,7 @@ Build `src/Arena.Desktop/ViewModel/EntityRosterViewModel.cs` *(inherits `Observa
 - [x] Test in `EntityRosterViewModelTests.cs`: strategy swap pushes fresh instances, updates `ControlMode`, `TogglePause` preserves `StrategyId` and clears `LastFaultMessage` on resume, and faulting sets `LastFaultMessage` + `Paused`.
 
 ### Stage 3c: Tick & Lifecycle Event Reconciliation
-- [ ] Reconcile per drained tick (UI thread, via `TickStateCoalescer` or shared tick callback (event raised by arena subscribed by event) from `ArenaViewModel`):
+- [x] Reconcile per drained tick (UI thread, via `TickStateCoalescer` or shared tick callback (event raised by arena subscribed by event) from `ArenaViewModel`):
   - Update living owned entities from `GridSnapshot.Entities.Where(e => e.PlayerId == LocalPlayerId)` (single source of truth for `Health`, `Kills`, `Deaths`). If a living owned entity is **not** already in `OwnedEntities`, add it **and** call `BotRunnerService.SetStrategy(entity.Id, DefaultStrategyId)` (note: expect an occasional 1-tick / 50 ms delay before the UI thread assigns a strategy to a brand-new entity, and dead entities at connect time won't appear until they respawn within ≤3s).
   - **`EntityJoined`** (`e.PlayerId == LocalPlayerId`): decrement `_pendingSpawns` (clamped `>= 0`), add `OwnedEntityState` (default `Bot` + `DefaultStrategyId`) if missing, and call `BotRunnerService.SetStrategy(...)`.
   - **`ActionCancelled`** (`Reason`/`CommandType` for `"Join"`): decrement `_pendingSpawns` (clamped `>= 0`).
@@ -109,13 +109,13 @@ Build `src/Arena.Desktop/ViewModel/EntityRosterViewModel.cs` *(inherits `Observa
   - **`EntityRespawned`** (match by `e.EntityId` in `OwnedEntities` — event has no `PlayerId`): mark `IsAlive = true`, update `(X, Y)`, clear `DiedAtTick`.
   - **`EntityRemoved`**: remove from `OwnedEntities` and call `BotRunnerService.PauseEntity(e.EntityId)`.
   - **`MatchEnded`**: reset `IsAlive = true`, `DiedAtTick = null`, `RespawnSecondsRemaining = 0` while **keeping** `OwnedEntities` and their assigned `BotRunnerService` strategies; next snapshot overwrites `Health` / `Kills` / `Deaths` (`ArenaObject.ResetBoard()` only resets `_grid` and entity stats — `_entities` carry over and `StartMatch()` re-places them next tick without emitting `EntityJoined`).
-- [ ] Update `RespawnSecondsRemaining` each tick while any owned entity is dead.
-- [ ] Test in `EntityRosterViewModelTests.cs`: full lifecycle (`EntityJoined` → `EntityDeathEvent` absent from snapshot with `3.0s` countdown → `EntityRespawned` → `EntityRemoved`) and `MatchEnded` reset.
+- [x] Update `RespawnSecondsRemaining` each tick while any owned entity is dead.
+- [x] Test in `EntityRosterViewModelTests.cs`: full lifecycle (`EntityJoined` → `EntityDeathEvent` absent from snapshot with `3.0s` countdown → `EntityRespawned` → `EntityRemoved`) and `MatchEnded` reset.
 
 ### Stage 3d: Reconnect, Logout Cleanup & Selection Sync
 - [ ] Handle `IArenaConnectionService.StateChanged`: on `Reconnecting → Connected`, reconcile owned entities from the next `GridSnapshot` (no separate `Reconnected` event exists on `IArenaConnectionService`). On disconnect/logout, reset `_pendingSpawns = 0`.
-- [ ] Add `ClearForLogout()` (clears `OwnedEntities`, resets `_pendingSpawns = 0`, calls `BotRunnerService.Reset(0)`). Wire `MainWindowViewModel.LogoutAsync()` to call `Roster.ClearForLogout()`, and `MainWindowViewModel.SetLoginState(...)` to call `BotRunnerService.Reset(localPlayerId)`.
-- [ ] Keep `SelectedEntityId` synced with `ArenaViewModel.SelectedEntityId`.
+- [x] Add `ClearForLogout()` (clears `OwnedEntities`, resets `_pendingSpawns = 0`, calls `BotRunnerService.Reset(0)`). Wire `MainWindowViewModel.LogoutAsync()` to call `Roster.ClearForLogout()`, and `MainWindowViewModel.SetLoginState(...)` to call `BotRunnerService.Reset(localPlayerId)`.
+- [x] Use `ArenaViewModel.SelectedEntityId` directly via a two-way `SelectedEntityId` `DependencyProperty` on `EntityRosterView` (matching `ArenaGridCanvas`) instead of duplicating/forwarding it on `EntityRosterViewModel` — wired into the Stage 4 roster/detail card.
 - [ ] Test in `EntityRosterViewModelTests.cs`: reconnect re-syncs from snapshot and logout clears state / resets `_pendingSpawns`.
 
 ### Stage 3 Verification
