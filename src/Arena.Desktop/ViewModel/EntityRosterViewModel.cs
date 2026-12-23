@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows;
+using Arena.Contracts;
 using Arena.Desktop.Models;
 using Arena.Desktop.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -29,7 +30,7 @@ namespace Arena.Desktop.ViewModel
 
         private readonly IArenaConnectionService _arenaConnectionService;
         private readonly BotRunnerService _botRunnerService;
-
+        private readonly ArenaViewModel _arenaViewModel;
         public EntityRosterViewModel(
             ArenaViewModel arenaViewModel,
             IArenaConnectionService arenaConnectionService,
@@ -40,6 +41,7 @@ namespace Arena.Desktop.ViewModel
             ArgumentNullException.ThrowIfNull(arenaConnectionService);
             ArgumentNullException.ThrowIfNull(strategyRegistry);
             ArgumentNullException.ThrowIfNull(botRunnerService);
+            _arenaViewModel = arenaViewModel;
             _arenaConnectionService = arenaConnectionService;
             _botRunnerService = botRunnerService;
             Strategies = strategyRegistry.Strategies;
@@ -55,9 +57,109 @@ namespace Arena.Desktop.ViewModel
 
             _arenaConnectionService.StateChanged += HandleConnectionStateChanged;
             _botRunnerService.StrategyFaulted += OnStrategyFaulted;
+            _arenaViewModel.TickReceived += OnTickReceived;
         }
 
+        private void OnTickReceived(GridSnapshot? grid, IReadOnlyList<Event> events)
+        {
+            var localPlayerId = _arenaViewModel.LocalPlayerId;
+            if (localPlayerId <= 0) return;
 
+            var pendingBefore = _pendingSpawns;
+
+            // 1. things that happened
+            foreach (var ev in events)
+            {
+                switch (ev)
+                {
+                    case EntityJoined e when e.PlayerId == localPlayerId:
+                        _pendingSpawns = Math.Max(0, _pendingSpawns - 1);
+                        var joined = GetOrAddOwnedEntity(e.EntityId);
+                        (joined.X, joined.Y) = ((int)e.X, (int)e.Y);
+                        break;
+
+                    case ActionCancelled e when e.CommandType == "Join":
+                        _pendingSpawns = Math.Max(0, _pendingSpawns - 1);
+                        break;
+
+                    case EntityDeathEvent e when e.VictimPlayerId == localPlayerId:
+                        if (FindOwnedEntity(e.VictimID) is { } dead)
+                        {
+                            dead.IsAlive = false;
+                            dead.Health = 0;
+                            dead.DiedAtTick = e.Tick;
+                        }
+                        break;
+
+                    case EntityRespawned e:
+                        if (FindOwnedEntity(e.EntityId) is { } back)
+                        {
+                            back.IsAlive = true;
+                            back.DiedAtTick = null;
+                            back.RespawnSecondsRemaining = 0;
+                            (back.X, back.Y) = ((int)e.X, (int)e.Y);
+                        }
+                        break;
+
+                    case EntityRemoved e:
+                        if (FindOwnedEntity(e.EntityId) is { } gone)
+                        {
+                            OwnedEntities.Remove(gone);
+                            _botRunnerService.PauseEntity(e.EntityId);
+                        }
+                        break;
+
+                    case MatchEnded:
+                        foreach (var o in OwnedEntities)
+                        {
+                            o.IsAlive = true;
+                            o.DiedAtTick = null;
+                            o.RespawnSecondsRemaining = 0;
+                        }
+                        break;
+                }
+            }
+
+            // 2. how things are now
+            if (grid is not null)
+            {
+                foreach (var e in grid.Entities.Where(x => x.PlayerId == localPlayerId && x.Health > 0))
+                {
+                    var o = GetOrAddOwnedEntity(e.Id);
+                    (o.X, o.Y) = ((int)e.X, (int)e.Y);
+                    o.Health = e.Health;
+                    o.AttackPower = e.AttackPower;
+                    o.Kills = e.Kills;
+                    o.Deaths = e.Deaths;
+                }
+
+                foreach (var o in OwnedEntities.Where(x => !x.IsAlive))
+                    o.UpdateRespawnCounter(grid.Tick);
+            }
+
+
+            if (_pendingSpawns != pendingBefore)
+                NotifySpawnCommandsCanExecuteChanged();
+
+        }
+        private OwnedEntityState? FindOwnedEntity(int id) =>
+            OwnedEntities.FirstOrDefault(o => o.EntityId == id);
+
+        private OwnedEntityState GetOrAddOwnedEntity(int id)
+        {
+            if (FindOwnedEntity(id) is { } existing) return existing;
+
+            var added = new OwnedEntityState
+            {
+                EntityId = id,
+                StrategyId = DefaultStrategyId,
+                ControlMode = EntityControlMode.Bot,
+                IsAlive = true
+            };
+            OwnedEntities.Add(added);
+            _botRunnerService.SetStrategy(id, DefaultStrategyId);
+            return added;
+        }
         private void OnStrategyFaulted(int entityId, Exception exception)
         {
             void ApplyFault()
@@ -69,7 +171,7 @@ namespace Arena.Desktop.ViewModel
                     entity.ControlMode = EntityControlMode.Paused;
                 }
             }
-            
+
             // background thread does smth so we ask the dispatcher to tell ui to do what it says when it gets to it
             var dispatcher = Application.Current?.Dispatcher;
             if (dispatcher is null || dispatcher.CheckAccess())

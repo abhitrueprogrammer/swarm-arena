@@ -798,4 +798,245 @@ public sealed class EntityRosterViewModelTests
         roster.SetEntityStrategy(null, "hunter");
         roster.TogglePauseCommand.Execute(null);
     }
+
+    private static GridSnapshot MakeTickSnapshot(int tick, params EntitySnapshot[] entities) =>
+        new(32, 32, entities) { Tick = tick };
+
+    private static EntitySnapshot MakeDetailedSnapshotEntity(
+        int id,
+        int x,
+        int y,
+        int playerId = LocalPlayerId,
+        int health = 100,
+        int attackPower = 10,
+        int kills = 0,
+        int deaths = 0) =>
+        new(id, playerId, x, y, IsAlive: health > 0, Deaths: deaths, Kills: kills, Health: health, AttackPower: attackPower);
+
+    [Fact]
+    public async Task Lifecycle_EntityJoined_DeathCountdown_Respawn_Removed()
+    {
+        var (roster, arena, connection, runner) = CreateSut();
+        await using var _ = runner;
+        arena.LocalPlayerId = LocalPlayerId;
+        runner.Reset(LocalPlayerId);
+
+        // Queue one pending spawn so EntityJoined verifies decrement.
+        await roster.SpawnOneCommand.ExecuteAsync(null);
+        Assert.Equal(1, roster._pendingSpawns);
+
+        // 1. EntityJoined + living snapshot at tick 100
+        var joinedSnapshot = MakeTickSnapshot(
+            100,
+            MakeDetailedSnapshotEntity(id: 42, x: 3, y: 4, health: 100, attackPower: 15, kills: 0, deaths: 0));
+        connection.PublishTick(joinedSnapshot, [new EntityJoined(100, 42, LocalPlayerId, 3f, 4f)]);
+        arena.DrainPendingTicks();
+
+        Assert.Equal(0, roster._pendingSpawns);
+        var entity = Assert.Single(roster.OwnedEntities);
+        Assert.Equal(42, entity.EntityId);
+        Assert.Equal(3, entity.X);
+        Assert.Equal(4, entity.Y);
+        Assert.Equal(100, entity.Health);
+        Assert.Equal(15, entity.AttackPower);
+        Assert.True(entity.IsAlive);
+        Assert.Null(entity.DiedAtTick);
+        Assert.Equal(0, entity.RespawnSecondsRemaining);
+        Assert.Equal(EntityControlMode.Bot, entity.ControlMode);
+        Assert.Equal(roster.DefaultStrategyId, entity.StrategyId);
+
+        // BotRunnerService received default strategy on join (runs on next tick after UI drain).
+        connection.PublishTick(MakeTickSnapshot(
+            101,
+            MakeDetailedSnapshotEntity(id: 42, x: 3, y: 4, health: 100, attackPower: 15, kills: 0, deaths: 0)), []);
+        arena.DrainPendingTicks();
+        await connection.WaitForCommandCountAsync(1);
+        Assert.Contains(connection.Commands, c => c.EntityId == 42);
+
+        // 2. EntityDeathEvent at tick 120; victim is absent from GridSnapshot (server behavior).
+        var deathSnapshot = MakeTickSnapshot(120);
+        connection.PublishTick(deathSnapshot, [new EntityDeathEvent(120, 42, [99], LocalPlayerId, [2])]);
+        arena.DrainPendingTicks();
+
+        Assert.False(entity.IsAlive);
+        Assert.Equal(0, entity.Health);
+        Assert.Equal(120, entity.DiedAtTick);
+        Assert.Equal(0, entity.Deaths); // Do not manually increment; snapshot is source of truth.
+        Assert.Equal(3.0, entity.RespawnSecondsRemaining, precision: 5);
+
+        // 3. Intermediate tick 150 while still dead -> 1.5s remaining.
+        connection.PublishTick(MakeTickSnapshot(150), []);
+        arena.DrainPendingTicks();
+
+        Assert.False(entity.IsAlive);
+        Assert.Equal(1.5, entity.RespawnSecondsRemaining, precision: 5);
+
+        // 4. EntityRespawned at tick 180 with updated stats in GridSnapshot.
+        var commandsBeforeRespawn = connection.Commands.Count;
+        var respawnSnapshot = MakeTickSnapshot(
+            180,
+            MakeDetailedSnapshotEntity(id: 42, x: 9, y: 11, health: 100, attackPower: 15, kills: 1, deaths: 1));
+        connection.PublishTick(respawnSnapshot, [new EntityRespawned(180, 42, 9f, 11f)]);
+        arena.DrainPendingTicks();
+        await connection.WaitForCommandCountAsync(commandsBeforeRespawn + 1);
+
+        Assert.True(entity.IsAlive);
+        Assert.Null(entity.DiedAtTick);
+        Assert.Equal(0, entity.RespawnSecondsRemaining);
+        Assert.Equal(9, entity.X);
+        Assert.Equal(11, entity.Y);
+        Assert.Equal(100, entity.Health);
+        Assert.Equal(1, entity.Kills);
+        Assert.Equal(1, entity.Deaths);
+
+        // 5. EntityRemoved removes from roster and pauses entity in BotRunnerService.
+        var commandsBeforeRemove = connection.Commands.Count;
+        connection.PublishTick(MakeTickSnapshot(190), [new EntityRemoved(190, 42)]);
+        arena.DrainPendingTicks();
+
+        Assert.Empty(roster.OwnedEntities);
+
+        // Even if entity 42 were somehow present on a later tick, its paused strategy emits nothing.
+        var commandsAfterRemove = connection.Commands.Count;
+        var healthy = MakeOwnedEntity(7, EntityControlMode.Bot);
+        roster.OwnedEntities.Add(healthy);
+        roster.SetEntityStrategy(healthy, "hunter");
+
+        connection.PublishTick(
+            MakeTickSnapshot(191, MakeDetailedSnapshotEntity(42, 9, 11), MakeDetailedSnapshotEntity(7, 1, 1)),
+            []);
+        await connection.WaitForCommandCountAsync(commandsAfterRemove + 1);
+
+        var postRemoveCommands = connection.Commands.Skip(commandsBeforeRemove).ToList();
+        Assert.DoesNotContain(postRemoveCommands, c => c.EntityId == 42);
+    }
+
+    [Fact]
+    public async Task MatchEnded_ResetsAliveAndCountdown_KeepsEntitiesAndStrategies_AndNextSnapshotUpdatesStats()
+    {
+        var strategyCreations = 0;
+        var registry = new StrategyRegistry(
+        [
+            new StrategyDescriptor("hunter", "Hunter", "Test", () =>
+            {
+                Interlocked.Increment(ref strategyCreations);
+                return new StubStrategy((e, _) => new SkipDecision(e.Id));
+            })
+        ]);
+
+        var (roster, arena, connection, runner) = CreateSut(registry: registry);
+        await using var _ = runner;
+        arena.LocalPlayerId = LocalPlayerId;
+        runner.Reset(LocalPlayerId);
+
+        // Join entity 10 and kill it before MatchEnded.
+        var entity10Tick = MakeDetailedSnapshotEntity(10, 2, 3, health: 80, kills: 5, deaths: 2);
+        connection.PublishTick(
+            MakeTickSnapshot(10, entity10Tick),
+            [new EntityJoined(10, 10, LocalPlayerId, 2f, 3f)]);
+        arena.DrainPendingTicks();
+        connection.PublishTick(MakeTickSnapshot(11, entity10Tick), []);
+        arena.DrainPendingTicks();
+        await connection.WaitForCommandCountAsync(1);
+
+        var creationsBeforeMatchEnd = Volatile.Read(ref strategyCreations);
+
+        connection.PublishTick(
+            MakeTickSnapshot(20),
+            [new EntityDeathEvent(20, 10, [99], LocalPlayerId, [2])]);
+        arena.DrainPendingTicks();
+
+        var entity = Assert.Single(roster.OwnedEntities);
+        Assert.False(entity.IsAlive);
+        Assert.Equal(20, entity.DiedAtTick);
+        Assert.Equal(3.0, entity.RespawnSecondsRemaining, precision: 5);
+
+        // MatchEnded resets alive/respawn state while keeping entity and strategy intact.
+        connection.PublishTick(MakeTickSnapshot(30), [new MatchEnded(30, winnerID: 2, matchId: 1)]);
+        arena.DrainPendingTicks();
+
+        Assert.Same(entity, Assert.Single(roster.OwnedEntities));
+        Assert.True(entity.IsAlive);
+        Assert.Null(entity.DiedAtTick);
+        Assert.Equal(0, entity.RespawnSecondsRemaining);
+        Assert.Equal("hunter", entity.StrategyId);
+        Assert.Equal(EntityControlMode.Bot, entity.ControlMode);
+        Assert.Equal(creationsBeforeMatchEnd, Volatile.Read(ref strategyCreations));
+
+        // Next match snapshot overwrites stats without a new EntityJoined, and bot keeps running.
+        var commandsBeforeNextMatch = connection.Commands.Count;
+        connection.PublishTick(
+            MakeTickSnapshot(1, MakeDetailedSnapshotEntity(10, 4, 5, health: 100, attackPower: 10, kills: 0, deaths: 0)),
+            []);
+        arena.DrainPendingTicks();
+        await connection.WaitForCommandCountAsync(commandsBeforeNextMatch + 1);
+
+        Assert.Equal(100, entity.Health);
+        Assert.Equal(0, entity.Kills);
+        Assert.Equal(0, entity.Deaths);
+        Assert.Equal(4, entity.X);
+        Assert.Equal(5, entity.Y);
+        Assert.Equal(creationsBeforeMatchEnd, Volatile.Read(ref strategyCreations));
+    }
+
+    [Fact]
+    public async Task TickReconciliation_ActionCancelledJoin_ReleasesPendingSlot()
+    {
+        var (roster, arena, connection, runner) = CreateSut();
+        await using var _ = runner;
+        arena.LocalPlayerId = LocalPlayerId;
+
+        for (var i = 0; i < EntityRosterViewModel.MaxOwnedEntities; i++)
+        {
+            await roster.SpawnOneCommand.ExecuteAsync(null);
+        }
+
+        Assert.False(roster.SpawnOneCommand.CanExecute(null));
+
+        connection.PublishTick(
+            MakeTickSnapshot(50),
+            [new ActionCancelled(50, -1, "Join", "No free cells available for joining.")]);
+        arena.DrainPendingTicks();
+
+        Assert.Equal(EntityRosterViewModel.MaxOwnedEntities - 1, roster._pendingSpawns);
+        Assert.True(roster.SpawnOneCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task TickReconciliation_IgnoresOtherPlayers_AndAddsMissingLivingOwnedEntityFromSnapshot()
+    {
+        var (roster, arena, connection, runner) = CreateSut();
+        await using var _ = runner;
+        arena.LocalPlayerId = LocalPlayerId;
+        runner.Reset(LocalPlayerId);
+
+        connection.PublishTick(
+            MakeTickSnapshot(
+                10,
+                MakeDetailedSnapshotEntity(id: 50, x: 1, y: 2, playerId: 2, health: 100),
+                MakeDetailedSnapshotEntity(id: 60, x: 7, y: 8, playerId: LocalPlayerId, health: 90, kills: 3, deaths: 1)),
+            [new EntityJoined(10, 50, playerId: 2, 1f, 2f)]);
+        arena.DrainPendingTicks();
+
+        var owned = Assert.Single(roster.OwnedEntities);
+        Assert.Equal(60, owned.EntityId);
+        Assert.Equal(7, owned.X);
+        Assert.Equal(8, owned.Y);
+        Assert.Equal(90, owned.Health);
+        Assert.Equal(3, owned.Kills);
+        Assert.Equal(1, owned.Deaths);
+        Assert.Equal(roster.DefaultStrategyId, owned.StrategyId);
+        Assert.Equal(EntityControlMode.Bot, owned.ControlMode);
+
+        // Next tick runs the strategy assigned from the snapshot.
+        connection.PublishTick(
+            MakeTickSnapshot(
+                11,
+                MakeDetailedSnapshotEntity(id: 50, x: 1, y: 2, playerId: 2, health: 100),
+                MakeDetailedSnapshotEntity(id: 60, x: 7, y: 8, playerId: LocalPlayerId, health: 90, kills: 3, deaths: 1)),
+            []);
+        arena.DrainPendingTicks();
+        await connection.WaitForCommandCountAsync(1);
+        Assert.Contains(connection.Commands, c => c.EntityId == 60);
+    }
 }

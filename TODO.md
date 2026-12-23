@@ -101,7 +101,7 @@ Build `src/Arena.Desktop/ViewModel/EntityRosterViewModel.cs` *(inherits `Observa
 - [x] Test in `EntityRosterViewModelTests.cs`: strategy swap pushes fresh instances, updates `ControlMode`, `TogglePause` preserves `StrategyId` and clears `LastFaultMessage` on resume, and faulting sets `LastFaultMessage` + `Paused`.
 
 ### Stage 3c: Tick & Lifecycle Event Reconciliation
-- [ ] Reconcile per drained tick (UI thread, via `TickStateCoalescer` or shared tick callback from `ArenaViewModel`):
+- [ ] Reconcile per drained tick (UI thread, via `TickStateCoalescer` or shared tick callback (event raised by arena subscribed by event) from `ArenaViewModel`):
   - Update living owned entities from `GridSnapshot.Entities.Where(e => e.PlayerId == LocalPlayerId)` (single source of truth for `Health`, `Kills`, `Deaths`). If a living owned entity is **not** already in `OwnedEntities`, add it **and** call `BotRunnerService.SetStrategy(entity.Id, DefaultStrategyId)` (note: expect an occasional 1-tick / 50 ms delay before the UI thread assigns a strategy to a brand-new entity, and dead entities at connect time won't appear until they respawn within ≤3s).
   - **`EntityJoined`** (`e.PlayerId == LocalPlayerId`): decrement `_pendingSpawns` (clamped `>= 0`), add `OwnedEntityState` (default `Bot` + `DefaultStrategyId`) if missing, and call `BotRunnerService.SetStrategy(...)`.
   - **`ActionCancelled`** (`Reason`/`CommandType` for `"Join"`): decrement `_pendingSpawns` (clamped `>= 0`).

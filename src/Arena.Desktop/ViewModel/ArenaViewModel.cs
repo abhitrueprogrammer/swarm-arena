@@ -10,6 +10,7 @@ namespace Arena.Desktop.ViewModel
 {
     public partial class ArenaViewModel : ObservableObject
     {
+        public event Action<GridSnapshot?, IReadOnlyList<Event>>? TickReceived;
         partial void OnSelectedEntityIdChanged(int? value) => RefreshSelectedEntity();
         partial void OnLatestSnapshotChanged(GridSnapshot value) => RefreshSelectedEntity();
         [ObservableProperty]
@@ -92,7 +93,7 @@ namespace Arena.Desktop.ViewModel
                 SelectedEntity = SelectedEntity with { IsAlive = false, Health = 0 };
             }
         }
-        private void DrainPendingTicks()
+        internal void DrainPendingTicks()
         {
             if (_coalescer.TryConsume(out var grid, out var events, out var droppedEvents))
             {
@@ -100,7 +101,7 @@ namespace Arena.Desktop.ViewModel
                 {
                     LatestSnapshot = grid;
                 }
-
+                
                 if (events.Count > 0)
                 {
                     foreach (var e in events)
@@ -108,6 +109,7 @@ namespace Arena.Desktop.ViewModel
                         HandleEvent(e);
                     }
                 }
+                TickReceived?.Invoke(grid, events);
             }
         }
 
