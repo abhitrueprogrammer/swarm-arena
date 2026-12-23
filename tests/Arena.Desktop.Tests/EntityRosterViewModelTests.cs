@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using Arena.Bot.Core;
 using Arena.Contracts;
 using Arena.Desktop.Models;
 using Arena.Desktop.Services;
@@ -7,6 +9,20 @@ namespace Arena.Desktop.Tests;
 
 public sealed class EntityRosterViewModelTests
 {
+    private const int LocalPlayerId = 1;
+    private static readonly TimeSpan WaitTimeout = TimeSpan.FromSeconds(2);
+
+    private sealed class StubStrategy(Func<EntitySnapshot, EntityContext, BotDecision> decide) : IEntityStrategy
+    {
+        public int CallCount { get; private set; }
+
+        public BotDecision Decide(EntitySnapshot entity, EntityContext context)
+        {
+            CallCount++;
+            return decide(entity, context);
+        }
+    }
+
     private sealed class FakeArenaConnectionService : IArenaConnectionService
     {
         private ConnectionState _state = ConnectionState.Connected;
@@ -15,17 +31,55 @@ public sealed class EntityRosterViewModelTests
 
         public event Action<ConnectionState>? StateChanged;
         public event Action<Exception?>? Closed { add { } remove { } }
-        public event Action<GridSnapshot, IReadOnlyList<Event>>? TickReceived { add { } remove { } }
+        public event Action<GridSnapshot, IReadOnlyList<Event>>? TickReceived;
         public event Action<LeaderboardEntry[]>? LeaderboardReceived { add { } remove { } }
         public event Action<string>? MessageReceived { add { } remove { } }
 
         public int SpawnCalls { get; private set; }
         public Func<CancellationToken, Task>? OnSpawnAsync { get; set; }
+        public ConcurrentQueue<(string Command, int EntityId, Direction? Direction)> Commands { get; } = new();
+        private readonly ConcurrentQueue<(int ExpectedCount, TaskCompletionSource<int> Tcs)> _commandWaiters = new();
+        private int _commandCount;
 
         public void SetState(ConnectionState state)
         {
             _state = state;
             StateChanged?.Invoke(state);
+        }
+
+        public void PublishTick(GridSnapshot grid, IReadOnlyList<Event>? events = null) =>
+            TickReceived?.Invoke(grid, events ?? []);
+
+        public Task WaitForCommandCountAsync(int expectedCount)
+        {
+            if (Volatile.Read(ref _commandCount) >= expectedCount)
+            {
+                return Task.CompletedTask;
+            }
+
+            var tcs = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _commandWaiters.Enqueue((expectedCount, tcs));
+
+            if (Volatile.Read(ref _commandCount) >= expectedCount)
+            {
+                tcs.TrySetResult(expectedCount);
+            }
+
+            return tcs.Task.WaitAsync(WaitTimeout);
+        }
+
+        private void RecordCommand(string command, int entityId, Direction? direction)
+        {
+            Commands.Enqueue((command, entityId, direction));
+            var count = Interlocked.Increment(ref _commandCount);
+
+            while (_commandWaiters.TryPeek(out var waiter) && count >= waiter.ExpectedCount)
+            {
+                if (_commandWaiters.TryDequeue(out var dequeued))
+                {
+                    dequeued.Tcs.TrySetResult(count);
+                }
+            }
         }
 
         public Task SpawnAsync(CancellationToken ct = default)
@@ -36,9 +90,25 @@ public sealed class EntityRosterViewModelTests
 
         public Task ConnectAsync(string serverUrl, CancellationToken ct = default) => Task.CompletedTask;
         public Task DisconnectAsync(CancellationToken ct = default) => Task.CompletedTask;
-        public Task MoveAsync(int entityID, Direction direction, CancellationToken ct = default) => Task.CompletedTask;
-        public Task AttackAsync(int entityID, Direction direction, CancellationToken ct = default) => Task.CompletedTask;
-        public Task SkipAsync(int entityID, CancellationToken ct = default) => Task.CompletedTask;
+
+        public Task MoveAsync(int entityID, Direction direction, CancellationToken ct = default)
+        {
+            RecordCommand("Move", entityID, direction);
+            return Task.CompletedTask;
+        }
+
+        public Task AttackAsync(int entityID, Direction direction, CancellationToken ct = default)
+        {
+            RecordCommand("Attack", entityID, direction);
+            return Task.CompletedTask;
+        }
+
+        public Task SkipAsync(int entityID, CancellationToken ct = default)
+        {
+            RecordCommand("Skip", entityID, null);
+            return Task.CompletedTask;
+        }
+
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
@@ -64,7 +134,22 @@ public sealed class EntityRosterViewModelTests
         return (roster, arena, connection, runner);
     }
 
-    private static OwnedEntityState MakeOwnedEntity(int id) => new() { EntityId = id, IsAlive = true, Health = 100 };
+    private static OwnedEntityState MakeOwnedEntity(
+        int id,
+        EntityControlMode controlMode = EntityControlMode.Bot,
+        string strategyId = "hunter",
+        string? lastFaultMessage = null) => new()
+    {
+        EntityId = id,
+        IsAlive = true,
+        Health = 100,
+        ControlMode = controlMode,
+        StrategyId = strategyId,
+        LastFaultMessage = lastFaultMessage
+    };
+
+    private static EntitySnapshot MakeSnapshotEntity(int id, int x, int y, int playerId = LocalPlayerId) =>
+        new(id, playerId, x, y, IsAlive: true, Deaths: 0, Kills: 0, Health: 100, AttackPower: 10);
 
     [Fact]
     public async Task InitialState_ExposesRegistryStrategiesAndDefaultBulkStrategy()
@@ -83,7 +168,7 @@ public sealed class EntityRosterViewModelTests
         Assert.False(roster.IsSpectatorOnly);
         Assert.False(runner.IsSuppressed);
         Assert.True(roster.SpawnOneCommand.CanExecute(null));
-        Assert.True(roster.FillToTenCommand.CanExecute(null));
+        Assert.True(roster.SpawnToMaxCommand.CanExecute(null));
     }
 
     [Fact]
@@ -122,12 +207,12 @@ public sealed class EntityRosterViewModelTests
         roster.IsSpectatorOnly = true;
         Assert.True(runner.IsSuppressed);
         Assert.False(roster.SpawnOneCommand.CanExecute(null));
-        Assert.False(roster.FillToTenCommand.CanExecute(null));
+        Assert.False(roster.SpawnToMaxCommand.CanExecute(null));
 
         roster.IsSpectatorOnly = false;
         Assert.False(runner.IsSuppressed);
         Assert.True(roster.SpawnOneCommand.CanExecute(null));
-        Assert.True(roster.FillToTenCommand.CanExecute(null));
+        Assert.True(roster.SpawnToMaxCommand.CanExecute(null));
     }
 
     [Fact]
@@ -144,7 +229,7 @@ public sealed class EntityRosterViewModelTests
 
         Assert.Equal(10, connection.SpawnCalls);
         Assert.False(roster.SpawnOneCommand.CanExecute(null));
-        Assert.False(roster.FillToTenCommand.CanExecute(null));
+        Assert.False(roster.SpawnToMaxCommand.CanExecute(null));
 
         // Calling beyond the cap must be a no-op.
         await roster.SpawnOneCommand.ExecuteAsync(null);
@@ -172,7 +257,7 @@ public sealed class EntityRosterViewModelTests
 
         Assert.Equal(3, connection.SpawnCalls);
         Assert.False(roster.SpawnOneCommand.CanExecute(null));
-        Assert.False(roster.FillToTenCommand.CanExecute(null));
+        Assert.False(roster.SpawnToMaxCommand.CanExecute(null));
 
         await roster.SpawnOneAsync();
         Assert.Equal(3, connection.SpawnCalls);
@@ -207,10 +292,10 @@ public sealed class EntityRosterViewModelTests
         await using var _ = runner;
 
         Assert.False(roster.SpawnOneCommand.CanExecute(null));
-        Assert.False(roster.FillToTenCommand.CanExecute(null));
+        Assert.False(roster.SpawnToMaxCommand.CanExecute(null));
 
         await roster.SpawnOneAsync();
-        await roster.FillToTenAsync();
+        await roster.SpawnToMax();
 
         Assert.Equal(0, connection.SpawnCalls);
     }
@@ -222,10 +307,10 @@ public sealed class EntityRosterViewModelTests
         await using var _ = runner;
 
         Assert.False(roster.SpawnOneCommand.CanExecute(null));
-        Assert.False(roster.FillToTenCommand.CanExecute(null));
+        Assert.False(roster.SpawnToMaxCommand.CanExecute(null));
 
         await roster.SpawnOneAsync();
-        await roster.FillToTenAsync();
+        await roster.SpawnToMax();
 
         Assert.Equal(0, connection.SpawnCalls);
     }
@@ -237,13 +322,13 @@ public sealed class EntityRosterViewModelTests
         await using var _ = runner;
 
         var spawnOneCanExecuteChanges = 0;
-        var fillToTenCanExecuteChanges = 0;
+        var spawnToMaxCanExecuteChanges = 0;
         roster.SpawnOneCommand.CanExecuteChanged += (_, _) => spawnOneCanExecuteChanges++;
-        roster.FillToTenCommand.CanExecuteChanged += (_, _) => fillToTenCanExecuteChanges++;
+        roster.SpawnToMaxCommand.CanExecuteChanged += (_, _) => spawnToMaxCanExecuteChanges++;
 
         roster.IsSpectatorOnly = true;
         Assert.False(roster.SpawnOneCommand.CanExecute(null));
-        Assert.False(roster.FillToTenCommand.CanExecute(null));
+        Assert.False(roster.SpawnToMaxCommand.CanExecute(null));
 
         roster.IsSpectatorOnly = false;
         Assert.True(roster.SpawnOneCommand.CanExecute(null));
@@ -270,9 +355,9 @@ public sealed class EntityRosterViewModelTests
 
         Assert.Equal(10, ownedCountNotifications);
         Assert.False(roster.SpawnOneCommand.CanExecute(null));
-        Assert.False(roster.FillToTenCommand.CanExecute(null));
+        Assert.False(roster.SpawnToMaxCommand.CanExecute(null));
         Assert.True(spawnOneCanExecuteChanges > 0);
-        Assert.True(fillToTenCanExecuteChanges > 0);
+        Assert.True(spawnToMaxCanExecuteChanges > 0);
     }
 
     [Fact]
@@ -334,20 +419,20 @@ public sealed class EntityRosterViewModelTests
     }
 
     [Fact]
-    public async Task FillToTenCommand_SpawnsExactlyTenWhenEmpty()
+    public async Task SpawnToMaxCommand_SpawnsExactlyTenWhenEmpty()
     {
         var (roster, _, connection, runner) = CreateSut();
         await using var _ = runner;
 
-        await roster.FillToTenCommand.ExecuteAsync(null);
+        await roster.SpawnToMaxCommand.ExecuteAsync(null);
 
         Assert.Equal(10, connection.SpawnCalls);
         Assert.False(roster.SpawnOneCommand.CanExecute(null));
-        Assert.False(roster.FillToTenCommand.CanExecute(null));
+        Assert.False(roster.SpawnToMaxCommand.CanExecute(null));
     }
 
     [Fact]
-    public async Task FillToTenCommand_AccountsForOwnedEntitiesAndPendingSpawns()
+    public async Task SpawnToMaxCommand_AccountsForOwnedEntitiesAndPendingSpawns()
     {
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var (roster, _, connection, runner) = CreateSut();
@@ -370,17 +455,17 @@ public sealed class EntityRosterViewModelTests
         Assert.Equal(2, connection.SpawnCalls);
 
         // 3 owned + 2 pending = 5 remaining.
-        await roster.FillToTenCommand.ExecuteAsync(null);
+        await roster.SpawnToMaxCommand.ExecuteAsync(null);
         Assert.Equal(7, connection.SpawnCalls);
         Assert.False(roster.SpawnOneCommand.CanExecute(null));
-        Assert.False(roster.FillToTenCommand.CanExecute(null));
+        Assert.False(roster.SpawnToMaxCommand.CanExecute(null));
 
         gate.SetResult();
         await Task.WhenAll(pending1, pending2);
     }
 
     [Fact]
-    public async Task FillToTenCommand_WhenSomeSpawnsFail_DoesNotInfiniteLoopAndReleasesFailedSlots()
+    public async Task SpawnToMaxCommand_WhenSomeSpawnsFail_DoesNotInfiniteLoopAndReleasesFailedSlots()
     {
         var (roster, _, connection, runner) = CreateSut();
         await using var _ = runner;
@@ -395,20 +480,20 @@ public sealed class EntityRosterViewModelTests
                 : Task.CompletedTask;
         };
 
-        await roster.FillToTenCommand.ExecuteAsync(null);
+        await roster.SpawnToMaxCommand.ExecuteAsync(null);
         Assert.Equal(10, connection.SpawnCalls);
         // 7 succeeded so 3 slots remain available.
         Assert.True(roster.SpawnOneCommand.CanExecute(null));
-        Assert.True(roster.FillToTenCommand.CanExecute(null));
+        Assert.True(roster.SpawnToMaxCommand.CanExecute(null));
 
-        await roster.FillToTenCommand.ExecuteAsync(null);
+        await roster.SpawnToMaxCommand.ExecuteAsync(null);
         Assert.Equal(13, connection.SpawnCalls);
         Assert.False(roster.SpawnOneCommand.CanExecute(null));
-        Assert.False(roster.FillToTenCommand.CanExecute(null));
+        Assert.False(roster.SpawnToMaxCommand.CanExecute(null));
     }
 
     [Fact]
-    public async Task FillToTenCommand_StopsIfDisconnectedMidLoop()
+    public async Task SpawnToMaxCommand_StopsIfDisconnectedMidLoop()
     {
         var (roster, _, connection, runner) = CreateSut();
         await using var _ = runner;
@@ -423,15 +508,15 @@ public sealed class EntityRosterViewModelTests
             return Task.CompletedTask;
         };
 
-        await roster.FillToTenCommand.ExecuteAsync(null);
+        await roster.SpawnToMaxCommand.ExecuteAsync(null);
 
         Assert.Equal(4, connection.SpawnCalls);
         Assert.False(roster.SpawnOneCommand.CanExecute(null));
-        Assert.False(roster.FillToTenCommand.CanExecute(null));
+        Assert.False(roster.SpawnToMaxCommand.CanExecute(null));
     }
 
     [Fact]
-    public async Task FillToTenCommand_StopsIfOwnedEntitiesReachCapMidLoop()
+    public async Task SpawnToMaxCommand_StopsIfOwnedEntitiesReachCapMidLoop()
     {
         var (roster, _, connection, runner) = CreateSut();
         await using var _ = runner;
@@ -442,11 +527,275 @@ public sealed class EntityRosterViewModelTests
             return Task.CompletedTask;
         };
 
-        await roster.FillToTenCommand.ExecuteAsync(null);
+        await roster.SpawnToMaxCommand.ExecuteAsync(null);
 
         // Each call adds 1 owned entity AND holds 1 pending slot, so after 5 spawns
         // OwnedCount (5) + _pendingSpawns (5) == 10 and the loop stops.
         Assert.Equal(5, connection.SpawnCalls);
-        Assert.False(roster.FillToTenCommand.CanExecute(null));
+        Assert.False(roster.SpawnToMaxCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task SetEntityStrategy_WhenBotMode_PushesFreshInstancesAndUpdatesStrategyId()
+    {
+        var createdInstances = new ConcurrentQueue<StubStrategy>();
+        var registry = new StrategyRegistry(
+        [
+            new StrategyDescriptor("stub", "Stub", "Test", () =>
+            {
+                var instance = new StubStrategy((e, _) => new SkipDecision(e.Id));
+                createdInstances.Enqueue(instance);
+                return instance;
+            })
+        ]);
+
+        var (roster, _, connection, runner) = CreateSut(registry: registry);
+        await using var _ = runner;
+        runner.Reset(LocalPlayerId);
+
+        var entity = MakeOwnedEntity(1, EntityControlMode.Bot, strategyId: "hunter");
+        roster.OwnedEntities.Add(entity);
+
+        var snapshot = new GridSnapshot(32, 32, [MakeSnapshotEntity(1, 2, 2)]);
+
+        roster.SetEntityStrategy(entity, "stub");
+        Assert.Equal("stub", entity.StrategyId);
+        Assert.Equal(EntityControlMode.Bot, entity.ControlMode);
+        connection.PublishTick(snapshot);
+        await connection.WaitForCommandCountAsync(1);
+
+        roster.SetEntityStrategy(entity, "stub");
+        connection.PublishTick(snapshot);
+        await connection.WaitForCommandCountAsync(2);
+
+        var instances = createdInstances.ToArray();
+        Assert.Equal(2, instances.Length);
+        Assert.NotSame(instances[0], instances[1]);
+        Assert.Equal(1, instances[0].CallCount);
+        Assert.Equal(1, instances[1].CallCount);
+    }
+
+    [Fact]
+    public async Task SetEntityStrategy_WhenPaused_UpdatesStrategyIdWithoutPushingOrResuming()
+    {
+        var stubCreations = 0;
+        var registry = new StrategyRegistry(
+        [
+            new StrategyDescriptor("stub", "Stub", "Test", () =>
+            {
+                Interlocked.Increment(ref stubCreations);
+                return new StubStrategy((e, _) => new MoveDecision(e.Id, Direction.Right));
+            }),
+            new StrategyDescriptor("healthy", "Healthy", "Test", () => new StubStrategy((e, _) => new SkipDecision(e.Id)))
+        ]);
+
+        var (roster, _, connection, runner) = CreateSut(registry: registry);
+        await using var _ = runner;
+        runner.Reset(LocalPlayerId);
+
+        var paused = MakeOwnedEntity(1, EntityControlMode.Paused, strategyId: "healthy", lastFaultMessage: "previous fault");
+        var active = MakeOwnedEntity(2, EntityControlMode.Bot, strategyId: "healthy");
+        roster.OwnedEntities.Add(paused);
+        roster.OwnedEntities.Add(active);
+        roster.SetEntityStrategy(active, "healthy");
+
+        roster.SetEntityStrategy(paused, "stub");
+
+        Assert.Equal("stub", paused.StrategyId);
+        Assert.Equal(EntityControlMode.Paused, paused.ControlMode);
+        Assert.Equal("previous fault", paused.LastFaultMessage);
+        Assert.Equal(0, Volatile.Read(ref stubCreations));
+
+        connection.PublishTick(new GridSnapshot(32, 32, [MakeSnapshotEntity(1, 2, 2), MakeSnapshotEntity(2, 4, 4)]));
+        await connection.WaitForCommandCountAsync(1);
+
+        var command = Assert.Single(connection.Commands);
+        Assert.Equal(("Skip", 2, (Direction?)null), command);
+    }
+
+    [Fact]
+    public async Task ApplyBulkStrategyCommand_PushesFreshInstancePerBotAndKeepsPausedEntitiesPaused()
+    {
+        var createdInstances = new ConcurrentQueue<StubStrategy>();
+        var stubDescriptor = new StrategyDescriptor("stub", "Stub", "Test", () =>
+        {
+            var instance = new StubStrategy((e, _) => new SkipDecision(e.Id));
+            createdInstances.Enqueue(instance);
+            return instance;
+        });
+        var registry = new StrategyRegistry([stubDescriptor]);
+
+        var (roster, _, connection, runner) = CreateSut(registry: registry);
+        await using var _ = runner;
+        runner.Reset(LocalPlayerId);
+
+        var bot1 = MakeOwnedEntity(1, EntityControlMode.Bot);
+        var bot2 = MakeOwnedEntity(2, EntityControlMode.Bot);
+        var paused = MakeOwnedEntity(3, EntityControlMode.Paused, lastFaultMessage: "faulted earlier");
+        roster.OwnedEntities.Add(bot1);
+        roster.OwnedEntities.Add(bot2);
+        roster.OwnedEntities.Add(paused);
+
+        roster.SelectedBulkStrategy = stubDescriptor;
+        roster.ApplyBulkStrategyCommand.Execute(null);
+
+        var instances = createdInstances.ToArray();
+        Assert.Equal(2, instances.Length);
+        Assert.NotSame(instances[0], instances[1]);
+
+        Assert.Equal("stub", bot1.StrategyId);
+        Assert.Equal("stub", bot2.StrategyId);
+        Assert.Equal("stub", paused.StrategyId);
+        Assert.Equal(EntityControlMode.Bot, bot1.ControlMode);
+        Assert.Equal(EntityControlMode.Bot, bot2.ControlMode);
+        Assert.Equal(EntityControlMode.Paused, paused.ControlMode);
+        Assert.Equal("faulted earlier", paused.LastFaultMessage);
+
+        connection.PublishTick(new GridSnapshot(32, 32,
+        [
+            MakeSnapshotEntity(1, 1, 1),
+            MakeSnapshotEntity(2, 2, 2),
+            MakeSnapshotEntity(3, 3, 3)
+        ]));
+        await connection.WaitForCommandCountAsync(2);
+
+        Assert.Equal([1, 2], connection.Commands.Select(c => c.EntityId).OrderBy(id => id).ToArray());
+    }
+
+    [Fact]
+    public async Task TogglePauseCommand_PausePreservesStrategyIdAndStopsCommands()
+    {
+        var registry = new StrategyRegistry(
+        [
+            new StrategyDescriptor("move-right", "Move Right", "Test", () => new StubStrategy((e, _) => new MoveDecision(e.Id, Direction.Right))),
+            new StrategyDescriptor("skip", "Skip", "Test", () => new StubStrategy((e, _) => new SkipDecision(e.Id)))
+        ]);
+
+        var (roster, _, connection, runner) = CreateSut(registry: registry);
+        await using var _ = runner;
+        runner.Reset(LocalPlayerId);
+
+        var entity1 = MakeOwnedEntity(1, EntityControlMode.Bot);
+        var entity2 = MakeOwnedEntity(2, EntityControlMode.Bot);
+        roster.OwnedEntities.Add(entity1);
+        roster.OwnedEntities.Add(entity2);
+        roster.SetEntityStrategy(entity1, "move-right");
+        roster.SetEntityStrategy(entity2, "skip");
+
+        roster.TogglePauseCommand.Execute(entity1);
+
+        Assert.Equal(EntityControlMode.Paused, entity1.ControlMode);
+        Assert.Equal("move-right", entity1.StrategyId);
+
+        connection.PublishTick(new GridSnapshot(32, 32, [MakeSnapshotEntity(1, 2, 2), MakeSnapshotEntity(2, 4, 4)]));
+        await connection.WaitForCommandCountAsync(1);
+
+        var command = Assert.Single(connection.Commands);
+        Assert.Equal(("Skip", 2, (Direction?)null), command);
+    }
+
+    [Fact]
+    public async Task TogglePauseCommand_ResumeClearsLastFaultMessageAndReappliesStrategy()
+    {
+        var stubCreations = 0;
+        var registry = new StrategyRegistry(
+        [
+            new StrategyDescriptor("stub", "Stub", "Test", () =>
+            {
+                Interlocked.Increment(ref stubCreations);
+                return new StubStrategy((e, _) => new SkipDecision(e.Id));
+            })
+        ]);
+
+        var (roster, _, connection, runner) = CreateSut(registry: registry);
+        await using var _ = runner;
+        runner.Reset(LocalPlayerId);
+
+        var entity = MakeOwnedEntity(1, EntityControlMode.Paused, strategyId: "stub", lastFaultMessage: "boom");
+        roster.OwnedEntities.Add(entity);
+
+        roster.TogglePauseCommand.Execute(entity);
+
+        Assert.Equal(EntityControlMode.Bot, entity.ControlMode);
+        Assert.Equal("stub", entity.StrategyId);
+        Assert.Null(entity.LastFaultMessage);
+        Assert.Equal(1, Volatile.Read(ref stubCreations));
+
+        connection.PublishTick(new GridSnapshot(32, 32, [MakeSnapshotEntity(1, 2, 2)]));
+        await connection.WaitForCommandCountAsync(1);
+
+        var command = Assert.Single(connection.Commands);
+        Assert.Equal(("Skip", 1, (Direction?)null), command);
+    }
+
+    [Fact]
+    public async Task TogglePauseCommand_WhenPausedWithBlankStrategyId_FallsBackToDefaultStrategy()
+    {
+        var (roster, _, _, runner) = CreateSut();
+        await using var _ = runner;
+        runner.Reset(LocalPlayerId);
+
+        var entity = MakeOwnedEntity(1, EntityControlMode.Paused, strategyId: "", lastFaultMessage: "boom");
+        roster.OwnedEntities.Add(entity);
+
+        roster.TogglePauseCommand.Execute(entity);
+
+        Assert.Equal(EntityControlMode.Bot, entity.ControlMode);
+        Assert.Equal(roster.DefaultStrategyId, entity.StrategyId);
+        Assert.Null(entity.LastFaultMessage);
+    }
+
+    [Fact]
+    public async Task StrategyFaulted_SetsLastFaultMessageAndPausedOnlyForFaultingEntity()
+    {
+        var expectedException = new InvalidOperationException("strategy boom");
+        var registry = new StrategyRegistry(
+        [
+            new StrategyDescriptor("faulty", "Faulty", "Test", () => new StubStrategy((_, _) => throw expectedException)),
+            new StrategyDescriptor("healthy", "Healthy", "Test", () => new StubStrategy((e, _) => new SkipDecision(e.Id)))
+        ]);
+
+        var (roster, _, connection, runner) = CreateSut(registry: registry);
+        await using var _ = runner;
+        runner.Reset(LocalPlayerId);
+
+        var faultTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        runner.StrategyFaulted += (_, _) => faultTcs.TrySetResult();
+
+        var faulty = MakeOwnedEntity(1, EntityControlMode.Bot);
+        var healthy = MakeOwnedEntity(2, EntityControlMode.Bot);
+        roster.OwnedEntities.Add(faulty);
+        roster.OwnedEntities.Add(healthy);
+        roster.SetEntityStrategy(faulty, "faulty");
+        roster.SetEntityStrategy(healthy, "healthy");
+
+        var snapshot = new GridSnapshot(32, 32, [MakeSnapshotEntity(1, 2, 2), MakeSnapshotEntity(2, 4, 4)]);
+        connection.PublishTick(snapshot);
+
+        await faultTcs.Task.WaitAsync(WaitTimeout);
+        await connection.WaitForCommandCountAsync(1);
+
+        Assert.Equal(EntityControlMode.Paused, faulty.ControlMode);
+        Assert.Equal("strategy boom", faulty.LastFaultMessage);
+        Assert.Equal("faulty", faulty.StrategyId);
+
+        Assert.Equal(EntityControlMode.Bot, healthy.ControlMode);
+        Assert.Null(healthy.LastFaultMessage);
+
+        // Next tick: only the healthy bot runs.
+        connection.PublishTick(snapshot);
+        await connection.WaitForCommandCountAsync(2);
+
+        Assert.All(connection.Commands, cmd => Assert.Equal(("Skip", 2, (Direction?)null), cmd));
+    }
+
+    [Fact]
+    public async Task SetEntityStrategy_And_TogglePause_WithNullEntity_AreNoOps()
+    {
+        var (roster, _, _, runner) = CreateSut();
+        await using var _ = runner;
+
+        roster.SetEntityStrategy(null, "hunter");
+        roster.TogglePauseCommand.Execute(null);
     }
 }

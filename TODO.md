@@ -93,11 +93,12 @@ Build `src/Arena.Desktop/ViewModel/EntityRosterViewModel.cs` *(inherits `Observa
 - [x] Test in `EntityRosterViewModelTests.cs`: enforces the 10-entity cap (`SpawnOne` / `FillToTen`) (18/18 passed; full suite 46/46 passed).
 
 ### Stage 3b: Strategy, Pause & Fault Handling
-- [ ] Add `[RelayCommand] ApplyToAllCommand` → applies selected `StrategyDescriptor` to all owned entities (fresh instance per entity via `BotRunnerService.SetStrategy`).
+- [x] Add `[RelayCommand] ApplyToAllCommand` → applies selected `StrategyDescriptor` to all owned entities via `SetEntityStrategy` (fresh instance per active `Bot`-mode entity; keeps paused/faulted entities paused).
 - [x] When `EntityRosterViewModel.IsSpectatorOnly` toggles **on**, suppress/pause all `BotRunnerService` command sends from this client via `BotRunnerService.IsSuppressed` (keeping each bot's `StrategyId` and `ControlMode` intact). When toggled **off**, resume active `Bot`-mode bots (clearing `LastFaultMessage = null` only on explicit per-entity resume, not automatically overriding individually paused/faulted bots).
-- [ ] Add per-entity strategy swap / pause / resume helpers (used by Stage 4 card bindings).
-- [ ] Subscribe to `BotRunnerService.StrategyFaulted` and marshal onto the UI thread via `Application.Current?.Dispatcher.BeginInvoke(...)` (matching `MainWindowViewModel.HandleConnectionStateChanged`) before setting `LastFaultMessage` and `ControlMode = Paused`.
-- [ ] Test in `EntityRosterViewModelTests.cs`: strategy swap pushes fresh instances, updates `ControlMode`, pause/resume preserves `StrategyId`, and faulting sets `LastFaultMessage` + `Paused`.
+- [x] Add `[RelayCommand] TogglePause(OwnedEntityState? entity)` (`TogglePauseCommand`) to toggle `Bot` ↔ `Paused` (preserves `StrategyId` on pause; clears `LastFaultMessage` and re-applies `StrategyId` via `BotRunnerService.SetStrategy` on resume; used by Stage 4 card bindings).
+- [x] Add per-entity strategy swap helper `SetEntityStrategy(OwnedEntityState? entity, string strategyId)` (updates `StrategyId`; pushes fresh instance via `BotRunnerService.SetStrategy` only when `ControlMode == Bot`, keeping paused/faulted entities paused until resumed via `TogglePause`).
+- [x] Subscribe to `BotRunnerService.StrategyFaulted` and marshal onto the UI thread via `Application.Current?.Dispatcher.BeginInvoke(...)` (matching `MainWindowViewModel.HandleConnectionStateChanged`) before setting `LastFaultMessage` and `ControlMode = Paused`.
+- [x] Test in `EntityRosterViewModelTests.cs`: strategy swap pushes fresh instances, updates `ControlMode`, `TogglePause` preserves `StrategyId` and clears `LastFaultMessage` on resume, and faulting sets `LastFaultMessage` + `Paused`.
 
 ### Stage 3c: Tick & Lifecycle Event Reconciliation
 - [ ] Reconcile per drained tick (UI thread, via `TickStateCoalescer` or shared tick callback from `ArenaViewModel`):
@@ -133,7 +134,7 @@ Build `src/Arena.Desktop/ViewModel/EntityRosterViewModel.cs` *(inherits `Observa
      - Entity `#Id`, `(X, Y)`, HP bar (`Health/100`), `K/D`
      - Live `DEAD X.Xs` badge when `!IsAlive`
      - Fault indicator tooltip if `LastFaultMessage` is set
-     - Strategy ComboBox (bound directly to `Strategies`) + separate **Pause / Resume** toggle button per card
+     - Strategy ComboBox (bound directly to `Strategies`) + **Pause / Resume** button bound to `TogglePauseCommand` per card
    - Clicking a card sets `ArenaViewModel.SelectedEntityId`; selecting on `ArenaGridCanvas` highlights the matching card.
 2. **`src/Arena.Desktop/ViewModel/MainWindowViewModel.cs` & `MainWindow.xaml`**
    - Inject `EntityRosterViewModel` into `MainWindowViewModel` as `Roster` (matching `Arena`).

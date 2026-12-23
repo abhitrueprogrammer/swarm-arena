@@ -27,7 +27,6 @@ namespace Arena.Desktop.ViewModel
         [ObservableProperty]
         bool isSpectatorOnly;
 
-        private readonly ArenaViewModel _arenaViewModel;
         private readonly IArenaConnectionService _arenaConnectionService;
         private readonly BotRunnerService _botRunnerService;
 
@@ -41,7 +40,6 @@ namespace Arena.Desktop.ViewModel
             ArgumentNullException.ThrowIfNull(arenaConnectionService);
             ArgumentNullException.ThrowIfNull(strategyRegistry);
             ArgumentNullException.ThrowIfNull(botRunnerService);
-            _arenaViewModel = arenaViewModel;
             _arenaConnectionService = arenaConnectionService;
             _botRunnerService = botRunnerService;
             Strategies = strategyRegistry.Strategies;
@@ -56,7 +54,36 @@ namespace Arena.Desktop.ViewModel
             };
 
             _arenaConnectionService.StateChanged += HandleConnectionStateChanged;
+            _botRunnerService.StrategyFaulted += OnStrategyFaulted;
         }
+
+
+        private void OnStrategyFaulted(int entityId, Exception exception)
+        {
+            void ApplyFault()
+            {
+                var entity = OwnedEntities.FirstOrDefault(e => e.EntityId == entityId);
+                if (entity is not null)
+                {
+                    entity.LastFaultMessage = exception.Message;
+                    entity.ControlMode = EntityControlMode.Paused;
+                }
+            }
+            
+            // background thread does smth so we ask the dispatcher to tell ui to do what it says when it gets to it
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher is null || dispatcher.CheckAccess())
+            {
+                ApplyFault();
+                return;
+            }
+
+            if (!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
+            {
+                dispatcher.BeginInvoke(ApplyFault);
+            }
+        }
+
 
         partial void OnIsSpectatorOnlyChanged(bool value)
         {
@@ -91,7 +118,7 @@ namespace Arena.Desktop.ViewModel
         }
 
         [RelayCommand(CanExecute = nameof(CanSpawn), AllowConcurrentExecutions = true)]
-        public async Task FillToTenAsync()
+        public async Task SpawnToMax()
         {
             var remaining = MaxOwnedEntities - (OwnedCount + _pendingSpawns);
             for (var i = 0; i < remaining; i++)
@@ -114,7 +141,49 @@ namespace Arena.Desktop.ViewModel
             }
             foreach (var entity in OwnedEntities)
             {
-                _botRunnerService.SetStrategy(entity.EntityId, SelectedBulkStrategy.Id);
+                SetEntityStrategy(entity, SelectedBulkStrategy.Id);
+            }
+        }
+
+        public void SetEntityStrategy(OwnedEntityState? entity, string strategyId)
+        {
+            if (entity is null)
+            {
+                return;
+            }
+
+            ArgumentException.ThrowIfNullOrWhiteSpace(strategyId);
+
+            if (entity.ControlMode == EntityControlMode.Bot)
+            {
+                _botRunnerService.SetStrategy(entity.EntityId, strategyId);
+            }
+
+            entity.StrategyId = strategyId;
+        }
+
+        [RelayCommand]
+        public void TogglePause(OwnedEntityState? entity)
+        {
+            if (entity is null)
+            {
+                return;
+            }
+
+            if (entity.ControlMode == EntityControlMode.Paused)
+            {
+                var strategyId = string.IsNullOrWhiteSpace(entity.StrategyId)
+                    ? DefaultStrategyId
+                    : entity.StrategyId;
+                _botRunnerService.SetStrategy(entity.EntityId, strategyId);
+                entity.StrategyId = strategyId;
+                entity.LastFaultMessage = null;
+                entity.ControlMode = EntityControlMode.Bot;
+            }
+            else
+            {
+                _botRunnerService.PauseEntity(entity.EntityId);
+                entity.ControlMode = EntityControlMode.Paused;
             }
         }
 
@@ -136,7 +205,7 @@ namespace Arena.Desktop.ViewModel
         private void NotifySpawnCommandsCanExecuteChanged()
         {
             SpawnOneCommand.NotifyCanExecuteChanged();
-            FillToTenCommand.NotifyCanExecuteChanged();
+            SpawnToMaxCommand.NotifyCanExecuteChanged();
         }
     }
 
