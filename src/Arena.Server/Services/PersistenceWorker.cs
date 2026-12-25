@@ -143,7 +143,7 @@ public sealed class PersistenceWorker(
                         }
 
                         var killerPlayerIds = death.KillerPlayerIds ?? [];
-                        var killerEntityIds = death.KillerIDs ?? [];
+                        var killerEntityIds = death.KillerIds ?? [];
 
                         for (var i = 0; i < killerPlayerIds.Length; i++)
                         {
@@ -163,7 +163,7 @@ public sealed class PersistenceWorker(
                                 KillerPlayerId = killerPlayerId,
                                 VictimPlayerId = death.VictimPlayerId,
                                 KillerEntityId = killerEntityId,
-                                VictimEntityId = death.VictimID,
+                                VictimEntityId = death.VictimId,
                                 CreatedAt = DateTimeOffset.UtcNow
                             });
 
@@ -188,7 +188,7 @@ public sealed class PersistenceWorker(
                             match.Status = MatchStatus.Completed;
                             match.EndTick = ended.Tick;
                             match.EndedAt = DateTimeOffset.UtcNow;
-                            match.WinnerPlayerId = ended.WinnerID > 0 ? ended.WinnerID : null;
+                            match.WinnerPlayerId = ended.WinnerId > 0 ? ended.WinnerId : null;
 
                             foreach (var (playerId, stats) in _matchStats)
                             {

@@ -89,21 +89,21 @@ public sealed class BotRunnerServiceTests
         public Task ConnectAsync(string serverUrl, CancellationToken ct = default) => Task.CompletedTask;
         public Task DisconnectAsync(CancellationToken ct = default) => Task.CompletedTask;
 
-        public Task MoveAsync(int entityID, Direction direction, CancellationToken ct = default)
+        public Task MoveAsync(int entityId, Direction direction, CancellationToken ct = default)
         {
-            RecordCommand("Move", entityID, direction);
+            RecordCommand("Move", entityId, direction);
             return Task.CompletedTask;
         }
 
-        public Task AttackAsync(int entityID, Direction direction, CancellationToken ct = default)
+        public Task AttackAsync(int entityId, Direction direction, CancellationToken ct = default)
         {
-            RecordCommand("Attack", entityID, direction);
+            RecordCommand("Attack", entityId, direction);
             return Task.CompletedTask;
         }
 
-        public Task SkipAsync(int entityID, CancellationToken ct = default)
+        public Task SkipAsync(int entityId, CancellationToken ct = default)
         {
-            RecordCommand("Skip", entityID, null);
+            RecordCommand("Skip", entityId, null);
             return Task.CompletedTask;
         }
 

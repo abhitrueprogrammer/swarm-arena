@@ -61,26 +61,26 @@ public interface IArenaConnectionService: IAsyncDisposable
     /// <summary>
     /// Sends a move command for an entity in the specified direction.
     /// </summary>
-    /// <param name="entityID">Identifier of the entity to move.</param>
+    /// <param name="entityId">Identifier of the entity to move.</param>
     /// <param name="direction">Direction to move.</param>
     /// <param name="ct">Token to cancel the hub invocation.</param>
     /// <exception cref="InvalidOperationException">Thrown when not connected to the server.</exception>
-    Task MoveAsync(int entityID, Direction direction, CancellationToken ct = default);
+    Task MoveAsync(int entityId, Direction direction, CancellationToken ct = default);
 
     /// <summary>
     /// Sends an attack command for an entity in the specified direction.
     /// </summary>
-    /// <param name="entityID">Identifier of the attacking entity.</param>
+    /// <param name="entityId">Identifier of the attacking entity.</param>
     /// <param name="direction">Direction to attack.</param>
     /// <param name="ct">Token to cancel the hub invocation.</param>
     /// <exception cref="InvalidOperationException">Thrown when not connected to the server.</exception>
-    Task AttackAsync(int entityID, Direction direction, CancellationToken ct = default);
+    Task AttackAsync(int entityId, Direction direction, CancellationToken ct = default);
 
     /// <summary>
     /// Sends a skip command for an entity on the current tick.
     /// </summary>
-    /// <param name="entityID">Identifier of the entity skipping its action.</param>
+    /// <param name="entityId">Identifier of the entity skipping its action.</param>
     /// <param name="ct">Token to cancel the hub invocation.</param>
     /// <exception cref="InvalidOperationException">Thrown when not connected to the server.</exception>
-    Task SkipAsync(int entityID, CancellationToken ct = default);
+    Task SkipAsync(int entityId, CancellationToken ct = default);
 }

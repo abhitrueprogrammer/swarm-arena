@@ -37,10 +37,10 @@ public class DeathAndKillTests
         // Death event emitted with victim and credited killer
         var death = finalEvts.OfType<EntityDeathEvent>().Single();
         Assert.Equal(11, death.Tick);
-        Assert.Equal(e1.Id, death.VictimID);
-        Assert.NotNull(death.KillerIDs);
-        Assert.Single(death.KillerIDs!);
-        Assert.Equal(e0.Id, death.KillerIDs[0]);
+        Assert.Equal(e1.Id, death.VictimId);
+        Assert.NotNull(death.KillerIds);
+        Assert.Single(death.KillerIds!);
+        Assert.Equal(e0.Id, death.KillerIds[0]);
 
         // Killer snapshot has 1 kill
         var killerSnapshot = finalGrid.Entities.First(e => e.Id == e0.Id);
@@ -109,9 +109,9 @@ public class DeathAndKillTests
         }));
 
         var death = finalEvts.OfType<EntityDeathEvent>().Single();
-        Assert.Equal(e1.Id, death.VictimID);
-        Assert.Contains(e0.Id, death.KillerIDs!);
-        Assert.Contains(e2.Id, death.KillerIDs!);
+        Assert.Equal(e1.Id, death.VictimId);
+        Assert.Contains(e0.Id, death.KillerIds!);
+        Assert.Contains(e2.Id, death.KillerIds!);
 
         // Victim removed from grid
         Assert.DoesNotContain(finalGrid.Entities, e => e.Id == e1.Id);
@@ -148,11 +148,11 @@ public class DeathAndKillTests
         var deaths = finalEvts.OfType<EntityDeathEvent>().ToList();
         Assert.Equal(2, deaths.Count);
 
-        var death0 = deaths.Single(d => d.VictimID == 0);
-        Assert.Contains(1, death0.KillerIDs!);
+        var death0 = deaths.Single(d => d.VictimId == 0);
+        Assert.Contains(1, death0.KillerIds!);
 
-        var death1 = deaths.Single(d => d.VictimID == 1);
-        Assert.Contains(0, death1.KillerIDs!);
+        var death1 = deaths.Single(d => d.VictimId == 1);
+        Assert.Contains(0, death1.KillerIds!);
 
         // Both entities are removed from grid
         Assert.Empty(finalGrid.Entities);

@@ -155,7 +155,7 @@ public class ArenaObject
         }
 
     }
-    private int getNextEntityID()
+    private int getNextEntityId()
     {
         return _nextEntityId++;
     }
@@ -222,7 +222,7 @@ public class ArenaObject
                     return;
                 }
 
-                var newEntity = new Entity(getNextEntityID(), 0, 0, joinCommand.PlayerId);
+                var newEntity = new Entity(getNextEntityId(), 0, 0, joinCommand.PlayerId);
                 AddEntity(newEntity);
                 break;
             case DisconnectCommand disconnectCommand:
@@ -311,18 +311,18 @@ public class ArenaObject
         {
             _grid.Remove(entity);
             entity.MarkDead(tick);
-            List<int> attackerID = new List<int>();
-            List<int> attackerPlayerIDs = new List<int>();
+            List<int> attackerId = new List<int>();
+            List<int> attackerPlayerIds = new List<int>();
             foreach (EntityHitEvent entityHitEvent in _tickEvents.OfType<EntityHitEvent>().ToArray())
             {
                 if (entityHitEvent.VictimId == entity.Id)
                 {
-                    attackerID.Add(entityHitEvent.AttackerId);
-                    attackerPlayerIDs.Add(entityHitEvent.AttackerPlayerId);
+                    attackerId.Add(entityHitEvent.AttackerId);
+                    attackerPlayerIds.Add(entityHitEvent.AttackerPlayerId);
 
                 }
             }
-            Emit(new EntityDeathEvent(tick, entity.Id, attackerID.ToArray(), entity.PlayerId, attackerPlayerIDs.ToArray()));
+            Emit(new EntityDeathEvent(tick, entity.Id, attackerId.ToArray(), entity.PlayerId, attackerPlayerIds.ToArray()));
 
         }
     }

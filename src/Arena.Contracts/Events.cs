@@ -22,16 +22,16 @@ public record Event
 
 public record EntityDeathEvent : Event
 {
-    public int VictimID { get; init; }
-    public int[]? KillerIDs { get; init; }
+    public int VictimId { get; init; }
+    public int[]? KillerIds { get; init; }
     public int VictimPlayerId { get; init; }
     public int[]? KillerPlayerIds { get; init; }
 
     public EntityDeathEvent(int tick, int victimId, int[]? killerIds, int victimPlayerId, int[]? killerPlayerIds)
     {
         Tick = tick;
-        VictimID = victimId;
-        KillerIDs = killerIds;
+        VictimId = victimId;
+        KillerIds = killerIds;
         VictimPlayerId = victimPlayerId;
         KillerPlayerIds = killerPlayerIds;
     }
@@ -137,13 +137,13 @@ public record EntityRespawned : Event
 
 public record MatchEnded: Event
 {
-    public int WinnerID { get; init; }
+    public int WinnerId { get; init; }
     public int MatchId { get; init; }
 
-    public MatchEnded(int tick, int winnerID, int matchId)
+    public MatchEnded(int tick, int winnerId, int matchId)
     {
         Tick = tick;
-        WinnerID = winnerID;
+        WinnerId = winnerId;
         MatchId = matchId;
     }
 

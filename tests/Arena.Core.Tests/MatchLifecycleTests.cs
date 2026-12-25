@@ -106,7 +106,7 @@ public class MatchLifecycleTests
         var (_, evts6000) = arena.Step(TickCommands.Collapse(Array.Empty<Command>()));
         var matchEnded = evts6000.OfType<MatchEnded>().Single();
         Assert.Equal(6000, matchEnded.Tick);
-        Assert.Equal(1, matchEnded.WinnerID); // Player 1 (owner of E0) has 1 kill, Player 2 has 0 kills
+        Assert.Equal(1, matchEnded.WinnerId); // Player 1 (owner of E0) has 1 kill, Player 2 has 0 kills
     }
 
     [Fact]

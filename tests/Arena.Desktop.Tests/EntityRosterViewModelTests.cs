@@ -91,21 +91,21 @@ public sealed class EntityRosterViewModelTests
         public Task ConnectAsync(string serverUrl, CancellationToken ct = default) => Task.CompletedTask;
         public Task DisconnectAsync(CancellationToken ct = default) => Task.CompletedTask;
 
-        public Task MoveAsync(int entityID, Direction direction, CancellationToken ct = default)
+        public Task MoveAsync(int entityId, Direction direction, CancellationToken ct = default)
         {
-            RecordCommand("Move", entityID, direction);
+            RecordCommand("Move", entityId, direction);
             return Task.CompletedTask;
         }
 
-        public Task AttackAsync(int entityID, Direction direction, CancellationToken ct = default)
+        public Task AttackAsync(int entityId, Direction direction, CancellationToken ct = default)
         {
-            RecordCommand("Attack", entityID, direction);
+            RecordCommand("Attack", entityId, direction);
             return Task.CompletedTask;
         }
 
-        public Task SkipAsync(int entityID, CancellationToken ct = default)
+        public Task SkipAsync(int entityId, CancellationToken ct = default)
         {
-            RecordCommand("Skip", entityID, null);
+            RecordCommand("Skip", entityId, null);
             return Task.CompletedTask;
         }
 
@@ -952,7 +952,7 @@ public sealed class EntityRosterViewModelTests
         Assert.Equal(3.0, entity.RespawnSecondsRemaining, precision: 5);
 
         // MatchEnded resets alive/respawn state while keeping entity and strategy intact.
-        connection.PublishTick(MakeTickSnapshot(30), [new MatchEnded(30, winnerID: 2, matchId: 1)]);
+        connection.PublishTick(MakeTickSnapshot(30), [new MatchEnded(30, winnerId: 2, matchId: 1)]);
         arena.DrainPendingTicks();
 
         Assert.Same(entity, Assert.Single(roster.OwnedEntities));
@@ -1041,87 +1041,7 @@ public sealed class EntityRosterViewModelTests
     }
 
     [Fact]
-    public async Task SlotNumber_StableAcrossRespawnAndMatchEnd_AndReusesLowestFreeSlotAfterRemoveOrLogout()
-    {
-        var (roster, arena, connection, runner) = CreateSut();
-        await using var _ = runner;
-        arena.LocalPlayerId = LocalPlayerId;
-        runner.Reset(LocalPlayerId);
-
-        // Join 3 entities -> slots 1, 2, 3.
-        connection.PublishTick(
-            MakeTickSnapshot(
-                10,
-                MakeDetailedSnapshotEntity(id: 42, x: 1, y: 1),
-                MakeDetailedSnapshotEntity(id: 57, x: 2, y: 2),
-                MakeDetailedSnapshotEntity(id: 61, x: 3, y: 3)),
-            [
-                new EntityJoined(10, 42, LocalPlayerId, 1f, 1f),
-                new EntityJoined(10, 57, LocalPlayerId, 2f, 2f),
-                new EntityJoined(10, 61, LocalPlayerId, 3f, 3f)
-            ]);
-        arena.DrainPendingTicks();
-
-        Assert.Equal(1, roster.OwnedEntities.Single(e => e.EntityId == 42).SlotNumber);
-        Assert.Equal(2, roster.OwnedEntities.Single(e => e.EntityId == 57).SlotNumber);
-        Assert.Equal(3, roster.OwnedEntities.Single(e => e.EntityId == 61).SlotNumber);
-
-        // Death and respawn of slot 2 keeps slot 2.
-        connection.PublishTick(
-            MakeTickSnapshot(20, MakeDetailedSnapshotEntity(id: 42, x: 1, y: 1), MakeDetailedSnapshotEntity(id: 61, x: 3, y: 3)),
-            [new EntityDeathEvent(20, 57, [99], LocalPlayerId, [2])]);
-        arena.DrainPendingTicks();
-        Assert.Equal(2, roster.OwnedEntities.Single(e => e.EntityId == 57).SlotNumber);
-
-        connection.PublishTick(
-            MakeTickSnapshot(
-                80,
-                MakeDetailedSnapshotEntity(id: 42, x: 1, y: 1),
-                MakeDetailedSnapshotEntity(id: 57, x: 5, y: 5),
-                MakeDetailedSnapshotEntity(id: 61, x: 3, y: 3)),
-            [new EntityRespawned(80, 57, 5f, 5f)]);
-        arena.DrainPendingTicks();
-        Assert.Equal(2, roster.OwnedEntities.Single(e => e.EntityId == 57).SlotNumber);
-
-        // MatchEnded keeps existing slot numbers.
-        connection.PublishTick(MakeTickSnapshot(90), [new MatchEnded(90, winnerID: 1, matchId: 1)]);
-        arena.DrainPendingTicks();
-        Assert.Equal(1, roster.OwnedEntities.Single(e => e.EntityId == 42).SlotNumber);
-        Assert.Equal(2, roster.OwnedEntities.Single(e => e.EntityId == 57).SlotNumber);
-        Assert.Equal(3, roster.OwnedEntities.Single(e => e.EntityId == 61).SlotNumber);
-
-        // Removing slot 2 leaves slots 1 and 3 untouched; next join reuses lowest free slot 2.
-        connection.PublishTick(
-            MakeTickSnapshot(100, MakeDetailedSnapshotEntity(id: 42, x: 1, y: 1), MakeDetailedSnapshotEntity(id: 61, x: 3, y: 3)),
-            [new EntityRemoved(100, 57)]);
-        arena.DrainPendingTicks();
-        Assert.Equal(1, roster.OwnedEntities.Single(e => e.EntityId == 42).SlotNumber);
-        Assert.Equal(3, roster.OwnedEntities.Single(e => e.EntityId == 61).SlotNumber);
-
-        connection.PublishTick(
-            MakeTickSnapshot(
-                101,
-                MakeDetailedSnapshotEntity(id: 42, x: 1, y: 1),
-                MakeDetailedSnapshotEntity(id: 61, x: 3, y: 3),
-                MakeDetailedSnapshotEntity(id: 79, x: 6, y: 6)),
-            [new EntityJoined(101, 79, LocalPlayerId, 6f, 6f)]);
-        arena.DrainPendingTicks();
-        Assert.Equal(1, roster.OwnedEntities.Single(e => e.EntityId == 42).SlotNumber);
-        Assert.Equal(2, roster.OwnedEntities.Single(e => e.EntityId == 79).SlotNumber);
-        Assert.Equal(3, roster.OwnedEntities.Single(e => e.EntityId == 61).SlotNumber);
-
-        // Logout clears all slots so next entity starts back at slot 1.
-        roster.ClearForLogout();
-        runner.Reset(LocalPlayerId);
-        connection.PublishTick(
-            MakeTickSnapshot(110, MakeDetailedSnapshotEntity(id: 88, x: 2, y: 2)),
-            [new EntityJoined(110, 88, LocalPlayerId, 2f, 2f)]);
-        arena.DrainPendingTicks();
-        Assert.Equal(1, Assert.Single(roster.OwnedEntities).SlotNumber);
-    }
-
-    [Fact]
-    public async Task SlotNumber_WhenAlreadyAtMaxOwnedEntities_IgnoresExtraEntity()
+    public async Task OwnedEntities_WhenAlreadyAtMaxOwnedEntities_IgnoresExtraEntity()
     {
         var (roster, arena, connection, runner) = CreateSut();
         await using var _ = runner;
@@ -1134,9 +1054,7 @@ public sealed class EntityRosterViewModelTests
         connection.PublishTick(MakeTickSnapshot(10, snapshots), []);
         arena.DrainPendingTicks();
 
-        Assert.Equal(
-            Enumerable.Range(1, EntityRosterViewModel.MaxOwnedEntities),
-            roster.OwnedEntities.Select(e => e.SlotNumber).OrderBy(s => s));
+        Assert.Equal(EntityRosterViewModel.MaxOwnedEntities, roster.OwnedCount);
 
         connection.PublishTick(
             MakeTickSnapshot(11, [.. snapshots, MakeDetailedSnapshotEntity(id: 99, x: 0, y: 0)]),

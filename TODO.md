@@ -125,18 +125,16 @@ Build `src/Arena.Desktop/ViewModel/EntityRosterViewModel.cs` *(inherits `Observa
 
 ## Stage 4: `EntityRosterView.xaml` & `MainWindow` Wiring
 
-RPG party-list layout: **compact 10-slot roster** tells you who needs attention; **one pinned fixed-height detail card** below it is where you manage the selected bot.
+Simple dynamic list layout: **owned bots list** (`OwnedEntities`, up to 10) + **one pinned fixed-height detail card** below it where you manage the selected bot.
 
 ### Build Order
-1. **Rows & selection sync** — 10 fixed rows (`SlotNumber` 1–10; `0` key = slot 10) with faint clickable empty `+ spawn` rows; two-way `SelectedEntityId` `DependencyProperty` on `EntityRosterView` bound to `Arena.SelectedEntityId` (matching `ArenaGridCanvas`).
-2. **Pinned detail card** — fixed height under the list (no layout jump when switching bots); `HP`, `K/D`, `(X, Y)` on top, then strategy ComboBox + `Pause / Resume` (`Resume` when paused/faulted). Show actual `LastFaultMessage` inline when faulted; keep card open with countdown when dead (strategy swap still enabled); show `"Press 1-9 or 0 to pick a bot"` when nothing or an enemy is selected.
+1. **Rows & selection sync** — bind `SlotList.ItemsSource` directly to `OwnedEntities` (no `SlotNumber`, no empty rows); two-way `SelectedEntityId` `DependencyProperty` on `EntityRosterView` bound to `Arena.SelectedEntityId` (matching `ArenaGridCanvas`).
+2. **Pinned detail card** — fixed height under the list (no layout jump when switching bots); `HP`, `K/D`, `(X, Y)` on top, then strategy ComboBox + `Pause / Resume` (`Resume` when paused/faulted). Show actual `LastFaultMessage` inline when faulted; keep card open with countdown when dead (strategy swap still enabled); show `"Select a bot from the list or grid"` when nothing or an enemy is selected.
 3. **State styling** — healthy bots stay quiet so troubled ones pop; show only one state per row in priority order:
    1. `Dead` — dimmed, countdown replaces HP bar
    2. `Faulted` — red `!`
    3. `Paused` — `⏸`, muted bar
-   4. `Low HP` — bar amber, then red
-   5. `Fine` — quiet green
-4. **Number keys** — `1–9` select slots `1–9`, `0` selects slot `10` via `MainWindow` (ignored while focus is inside a `ComboBox` or `TextBox`).
+   4. `Fine` — quiet green
 
 ### Files to Create / Update
 1. **`src/Arena.Desktop/Views/Controls/EntityRosterView.xaml` & `.xaml.cs`**
@@ -144,12 +142,11 @@ RPG party-list layout: **compact 10-slot roster** tells you who needs attention;
      - Header: `MY SWARM ({OwnedCount} / 10)`
      - Buttons: `Spawn 1`, `Fill to 10`
      - Bulk bar: `StrategyDescriptor` ComboBox (bound directly to `Strategies`) + **`Apply to active`** *(paused and faulted bots stay paused)*
-   - Spectator mode (`IsSpectatorOnly`): hide the sidebar body or replace it with a short note while active.
-   - Compact 10-slot roster (~30px/row, fixed columns so text doesn't jitter):
-     - Filled row shows only: **slot number**, **HP bar / status**, **strategy name** (`TextTrimming="CharacterEllipsis"`), **single state icon** (no `EntityId`, `(X, Y)`, or `K/D`).
-     - Empty slot shows as a faint clickable **`+ spawn`** row (cap of 10 is visible at a glance).
+   - Spectator mode (`IsSpectatorOnly`): overlay with short note while active.
+   - Dynamic roster (~30px/row, fixed columns so text doesn't jitter):
+     - Each row shows only: **HP bar / status**, **strategy**, and **single state icon** (no `EntityId`, `(X, Y)`, or `K/D`).
    - Pinned fixed-height detail card below the list (see Build Order #2).
-   - Expose a two-way `SelectedEntityId` `DependencyProperty` on `EntityRosterView` (row click, grid click, and number key all highlight the same row, tile, and card; clicking an enemy clears the sidebar highlight and shows it in the bottom bar only).
+   - Expose a two-way `SelectedEntityId` `DependencyProperty` on `EntityRosterView` (row click and grid click highlight the same row, tile, and card; clicking an enemy clears the sidebar highlight and shows it in the bottom bar only).
 2. **`src/Arena.Desktop/ViewModel/MainWindowViewModel.cs` & `MainWindow.xaml` & `.xaml.cs`**
    - `Roster` and `Arena` are already exposed as read-only properties on `MainWindowViewModel`.
    - Bind top-bar `Spectator Only` toggle to `{Binding Roster.IsSpectatorOnly}` (already wired).

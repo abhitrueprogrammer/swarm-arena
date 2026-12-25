@@ -8,9 +8,6 @@ public partial class OwnedEntityState : ObservableObject
     private int entityId;
 
     [ObservableProperty]
-    private int slotNumber;
-
-    [ObservableProperty]
     private int x;
 
     [ObservableProperty]

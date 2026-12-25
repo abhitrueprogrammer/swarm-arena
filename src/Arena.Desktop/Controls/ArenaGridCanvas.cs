@@ -37,9 +37,9 @@ namespace Arena.Desktop.Controls
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
 
-        public static readonly DependencyProperty LocalPlayerIDProperty =
+        public static readonly DependencyProperty LocalPlayerIdProperty =
     DependencyProperty.Register(
-        nameof(LocalPlayerID),
+        nameof(LocalPlayerId),
         typeof(int),
         typeof(ArenaGridCanvas),
         new FrameworkPropertyMetadata(-1, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -52,10 +52,10 @@ namespace Arena.Desktop.Controls
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender | FrameworkPropertyMetadataOptions
 .BindsTwoWayByDefault));
 
-        public int LocalPlayerID
+        public int LocalPlayerId
         {
-            get => (int)GetValue(LocalPlayerIDProperty);
-            set => SetValue(LocalPlayerIDProperty, value);
+            get => (int)GetValue(LocalPlayerIdProperty);
+            set => SetValue(LocalPlayerIdProperty, value);
         }
         public GridSnapshot? Snapshot
         {
@@ -151,7 +151,7 @@ namespace Arena.Desktop.Controls
                     dc.DrawRectangle(BrushForPlayer(entity.PlayerId), null, rect);
                     dc.Pop();
                 }
-                if (entity.PlayerId == LocalPlayerID && rect.Width > 2 * _ownerPen.Thickness)
+                if (entity.PlayerId == LocalPlayerId && rect.Width > 2 * _ownerPen.Thickness)
                 {
                     double half = _ownerPen.Thickness / 2;
                     dc.DrawRectangle(null, _ownerPen,

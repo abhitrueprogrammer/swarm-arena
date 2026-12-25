@@ -4,6 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:Arena.Desktop"
+        xmlns:viewControls="clr-namespace:Arena.Desktop.Views.Controls"
         xmlns:controls="clr-namespace:Arena.Desktop.Controls"
         mc:Ignorable="d"
         Title="Arena"
@@ -64,10 +65,10 @@
                     <TextBlock Text="{Binding Username}"
                             Foreground="White"
                             Margin="0,0,12,0"/>
-                    <TextBlock Text="{Binding LocalPlayerId}"
+                    <TextBlock Text="{Binding Arena.LocalPlayerId}"
                             Foreground="White"
                             Margin="0,0,12,0"/>
-                    <TextBlock Text="{Binding MatchId}"
+                    <TextBlock Text="{Binding Arena.MatchId}"
                             Foreground="White"/>
                 </StackPanel>
 
@@ -106,7 +107,8 @@
 
                     <TextBlock Margin="6,0">
                 <Run Text="Entity #"/><Run Text="{Binding Id, Mode=OneWay}"/>
-                <Run Text=" (Player "/><Run Text="{Binding PlayerId, Mode=OneWay}"/><Run Text=")"/>
+                <Run Text=" (Player
+                "/><Run Text="{Binding PlayerId, Mode=OneWay}"/><Run Text=")"/>
                     </TextBlock>
 
                     <TextBlock Margin="6,0">
@@ -156,14 +158,16 @@
             </Grid.ColumnDefinitions>
 
             <!-- Left -->
-            <Border Grid.Column="0"
-                    Grid.ColumnSpan="2"/>
+  <viewControls:EntityRosterView Grid.Column="0"
+                                 Grid.ColumnSpan="2"
+                                 DataContext="{Binding Roster}"
+                                 SelectedEntityId="{Binding DataContext.Arena.SelectedEntityId, RelativeSource={RelativeSource AncestorType=Window}}"/>
 
             <!-- Center -->
             <controls:ArenaGridCanvas Grid.Column="2"
                     Margin="8"
                     Snapshot="{Binding Arena.LatestSnapshot}"
-                    LocalPlayerID="{Binding Arena.LocalPlayerId}"
+                    LocalPlayerId="{Binding Arena.LocalPlayerId}"
                     SelectedEntityId="{Binding Arena.SelectedEntityId}"/>
             <!-- Right: top and bottom -->
             <Grid Grid.Column="3">

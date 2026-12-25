@@ -85,7 +85,7 @@ namespace Arena.Desktop.ViewModel
                         break;
 
                     case EntityDeathEvent e when e.VictimPlayerId == localPlayerId:
-                        if (FindOwnedEntity(e.VictimID) is { } dead)
+                        if (FindOwnedEntity(e.VictimId) is { } dead)
                         {
                             dead.IsAlive = false;
                             dead.Health = 0;
@@ -150,30 +150,15 @@ namespace Arena.Desktop.ViewModel
         private OwnedEntityState? FindOwnedEntity(int id) =>
             OwnedEntities.FirstOrDefault(o => o.EntityId == id);
 
-        private int GetLowestFreeSlot()
-        {
-            for (var slot = 1; slot <= MaxOwnedEntities; slot++)
-            {
-                if (OwnedEntities.All(o => o.SlotNumber != slot))
-                {
-                    return slot;
-                }
-            }
-
-            return -1;
-        }
-
         private OwnedEntityState? GetOrAddOwnedEntity(int id)
         {
             if (FindOwnedEntity(id) is { } existing) return existing;
 
-            var slot = GetLowestFreeSlot();
-            if (slot < 0) return null;
+            if (OwnedEntities.Count >= MaxOwnedEntities) return null;
 
             var added = new OwnedEntityState
             {
                 EntityId = id,
-                SlotNumber = slot,
                 StrategyId = DefaultStrategyId,
                 ControlMode = EntityControlMode.Bot,
                 IsAlive = true

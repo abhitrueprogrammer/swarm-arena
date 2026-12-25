@@ -34,7 +34,7 @@ public class Worker(
             {
                 foreach (var ended in events.OfType<MatchEnded>())
                 {
-                    Console.WriteLine($"[Match {ended.MatchId} ended at tick {ended.Tick}] Winner player: {ended.WinnerID}");
+                    Console.WriteLine($"[Match {ended.MatchId} ended at tick {ended.Tick}] Winner player: {ended.WinnerId}");
                 }
                 foreach (var joined in events
                     .OfType<EntityJoined>()

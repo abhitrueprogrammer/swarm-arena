@@ -102,36 +102,36 @@ public class ArenaConnectionService(ILogger<ArenaConnectionService> logger, IAre
             });
     }
     /// <inheritdoc />
-    public async Task AttackAsync(int entityID, Direction direction, CancellationToken ct = default)
+    public async Task AttackAsync(int entityId, Direction direction, CancellationToken ct = default)
     {
         if (_connection is null)
             throw new InvalidOperationException("Not connected to the server.");
 
         await RequireConnection().InvokeAsync(
    "Attack",
-   entityID,
+   entityId,
    direction,
    ct);
     }
     /// <inheritdoc />
-    public async Task MoveAsync(int entityID, Direction direction, CancellationToken ct = default)
+    public async Task MoveAsync(int entityId, Direction direction, CancellationToken ct = default)
     {
         if (_connection is null)
             throw new InvalidOperationException("Not connected to the server.");
 
         await RequireConnection().InvokeAsync(
     "Move",
-    entityID,
+    entityId,
     direction,
     ct);
     }
     /// <inheritdoc />
-    public async Task SkipAsync(int entityID, CancellationToken ct = default)
+    public async Task SkipAsync(int entityId, CancellationToken ct = default)
     {
 
         await RequireConnection().InvokeAsync(
             "Skip",
-            entityID,
+            entityId,
             ct);
     }
     /// <inheritdoc />
