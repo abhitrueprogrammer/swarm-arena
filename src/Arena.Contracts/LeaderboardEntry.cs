@@ -1,1 +1,2 @@
-   public record LeaderboardEntry(int PlayerId, double Kills);
+   public record LeaderboardEntry(int PlayerId, int Kills);
+

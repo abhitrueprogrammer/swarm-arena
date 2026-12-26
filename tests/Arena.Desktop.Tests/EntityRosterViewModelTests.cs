@@ -861,7 +861,7 @@ public sealed class EntityRosterViewModelTests
         Assert.False(entity.IsAlive);
         Assert.Equal(0, entity.Health);
         Assert.Equal(120, entity.DiedAtTick);
-        Assert.Equal(0, entity.Deaths); // Do not manually increment; snapshot is source of truth.
+        Assert.Equal(1, entity.Deaths); // ArenaViewModel increments Deaths immediately on EntityDeathEvent so standings stay accurate during respawn.
         Assert.Equal(3.0, entity.RespawnSecondsRemaining, precision: 5);
 
         // 3. Intermediate tick 150 while still dead -> 1.5s remaining.

@@ -170,5 +170,6 @@ Once the core works, possible extensions include:
 - **Replay viewer.** An endpoint that replays a stored match tick by tick from its seed and command log.
 - **Pluggable bot strategies.** Bots loaded from separate assemblies, so you can run strategy tournaments.
 - **WPF client**- for players to interact with, replacement of Arena.Bot
+- **TODO (Post-MVP): Skill-based global leaderboard & match winner review.** Replace cumulative kills on the global leaderboard (which rewards uptime/grinding) with **Elo / Glicko-2** (from match placement) or **Match Wins + minimum-games Bayesian win rate**—do not use raw K/D ratio as the ranking metric. Display `Kills`, `Deaths`, and `K/D` as supporting stats. Also revisit `ArenaObject.GetWinner()` (currently `Kills → Deaths → PlayerId`): replace the `PlayerId` tie-breaker (which favors older accounts) with a fairer tie-breaker (e.g., total damage dealt or a draw), and consider whether per-match scoring should normalize for spawned bot count.
 
 If you'd like, I can start with Phase 1 and write the `Arena.Step` implementation along with its first set of tests.

@@ -14,7 +14,9 @@ namespace Arena.Desktop.ViewModel
         private readonly BotRunnerService _botRunnerService;
         public ArenaViewModel Arena { get; }
 
+        public LeaderboardViewModel Leaderboard { get; }
         public EntityRosterViewModel Roster { get; }
+
 
         [ObservableProperty]
         ConnectionState connectionState = ConnectionState.Disconnected;
@@ -30,6 +32,7 @@ namespace Arena.Desktop.ViewModel
         public MainWindowViewModel(
             ArenaViewModel arena,
             EntityRosterViewModel roster,
+            LeaderboardViewModel leaderboard,
             IArenaConnectionService arenaService,
             BotRunnerService botRunnerService,
             IArenaAuthService authService)
@@ -39,7 +42,9 @@ namespace Arena.Desktop.ViewModel
             ArgumentNullException.ThrowIfNull(arenaService);
             ArgumentNullException.ThrowIfNull(authService);
             ArgumentNullException.ThrowIfNull(botRunnerService);
+            ArgumentNullException.ThrowIfNull(leaderboard);
             Arena = arena;
+            Leaderboard = leaderboard;
             Roster = roster;
             _arenaService = arenaService;
             _authService = authService;
@@ -52,9 +57,12 @@ namespace Arena.Desktop.ViewModel
             await _arenaService.DisconnectAsync();
             _authService.Logout();
             ResetArenaState();
+            Leaderboard.ClearForLogout();
             SetLoginState(string.Empty, string.Empty, 0);
             Roster.ClearForLogout();
             LoginRequested?.Invoke(this, EventArgs.Empty);
+
+            
         }
 
         private void HandleConnectionStateChanged(ConnectionState newState)
@@ -73,6 +81,8 @@ namespace Arena.Desktop.ViewModel
         }
         public void ResetArenaState()
         {
+            Arena.ClearTrackedEntities();
+
             Arena.LatestSnapshot = new Arena.Contracts.GridSnapshot(32, 32, []);
             Arena.LocalPlayerId = 0;
             Arena.SelectedEntityId = null;

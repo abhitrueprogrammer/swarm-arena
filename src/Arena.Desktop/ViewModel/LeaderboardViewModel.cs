@@ -1,0 +1,112 @@
+using System.Windows;
+using Arena.Contracts;
+using Arena.Desktop.Models;
+using Arena.Desktop.ViewModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+namespace Arena.Desktop.ViewModel
+{
+    public record LeaderboardRankedEntry(int Rank, int PlayerId, int Kills);
+    public sealed record Standings(
+        int PlayerId,
+        int Kills,
+        int Deaths,
+        int AliveCount,
+        bool IsLocalPlayer);
+
+    public partial class LeaderboardViewModel : ObservableObject, IDisposable
+    {
+        [ObservableProperty]
+        private LeaderboardRankedEntry[] globalTop = Array.Empty<LeaderboardRankedEntry>();
+        [ObservableProperty]
+        private Standings[] standings = Array.Empty<Standings>();
+        [ObservableProperty]
+        private bool isBannerVisible = false;
+
+        [ObservableProperty]
+        private string bannerText = string.Empty;
+        private readonly ArenaViewModel _arena;
+        private readonly IArenaConnectionService _arenaService;
+        public LeaderboardViewModel(ArenaViewModel arena, IArenaConnectionService arenaService)
+        {
+            ArgumentNullException.ThrowIfNull(arenaService);
+
+            ArgumentNullException.ThrowIfNull(arena);
+            _arena = arena;
+            _arenaService = arenaService;
+            _arena.TickReceived += OnTickReceived;
+            _arenaService.LeaderboardReceived += OnLeaderboardUpdated;
+        }
+
+        private void OnLeaderboardUpdated(LeaderboardEntry[] entries)
+        {
+            void ApplyLeaderboard()
+            {
+                GlobalTop = entries
+                    .Select((e, i) => new LeaderboardRankedEntry(i + 1, e.PlayerId, e.Kills))
+                    .ToArray();
+            }
+
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher is null || dispatcher.CheckAccess())
+            {
+                ApplyLeaderboard();
+                return;
+            }
+
+            if (!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
+            {
+                dispatcher.BeginInvoke(ApplyLeaderboard);
+            }
+        }
+        private void OnTickReceived(GridSnapshot? grid, IReadOnlyList<Event> events, IReadOnlyDictionary<int, TrackedEntity> trackedEntities)
+        {
+            foreach (var ev in events)
+            {
+                if (ev is MatchEnded ended)
+                {
+                    var winner = ended.WinnerId > 0 ? $"Player {ended.WinnerId}" : "No winner";
+                    BannerText = $"Match #{ended.MatchId} ended — Winner: {winner}";
+                    IsBannerVisible = true;
+                }
+            }
+
+            var localPlayerId = _arena.LocalPlayerId;
+            var standings = trackedEntities.Values
+                .GroupBy(e => e.PlayerId)
+                .Select(g =>
+                {
+                    var playerId = g.Key;
+                    var kills = g.Sum(e => e.Kills);
+                    var deaths = g.Sum(e => e.Deaths);
+                    var aliveCount = g.Count(e => e.IsAlive);
+                    return new Standings(playerId, kills, deaths, aliveCount, playerId == localPlayerId);
+                })
+                .OrderByDescending(s => s.Kills)
+                .ThenBy(s => s.Deaths)
+                .ThenBy(s => s.PlayerId)
+                .ToArray();
+
+            Standings = standings;
+        }
+
+        [RelayCommand]
+        private void DismissBanner()
+        {
+            IsBannerVisible = false;
+        }
+
+        public void Dispose()
+        {
+            _arena.TickReceived -= OnTickReceived;
+            _arenaService.LeaderboardReceived -= OnLeaderboardUpdated;
+        }
+        public void ClearForLogout()
+        {
+            GlobalTop = Array.Empty<LeaderboardRankedEntry>();
+            Standings = Array.Empty<Standings>();
+            IsBannerVisible = false;
+            BannerText = string.Empty;
+        }
+    }
+}

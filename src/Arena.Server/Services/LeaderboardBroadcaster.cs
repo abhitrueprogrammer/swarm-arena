@@ -15,7 +15,7 @@
                    .SortedSetRangeByRankWithScoresAsync("leaderboard:global", 0, 4, Order.Descending);
 
                var top5 = entries
-                   .Select(e => new LeaderboardEntry(int.Parse(e.Element.ToString()), e.Score))
+                   .Select(e => new LeaderboardEntry(int.Parse(e.Element.ToString()), (int)e.Score))
                    .ToArray();
 
                await hubContext.Clients.All.OnLeaderboard(top5);

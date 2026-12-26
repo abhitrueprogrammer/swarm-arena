@@ -28,13 +28,14 @@ public partial class App : Application
     {
         services.AddTransient<LoginViewModel>();
         services.AddSingleton<ArenaViewModel>();
+        services.AddSingleton<EntityRosterViewModel>();
+        services.AddSingleton<LeaderboardViewModel>();
         services.AddSingleton(new StrategyRegistry(
         [
             new StrategyDescriptor("hunter", "Hunter", "BuiltIn", () => new HunterStrategy()),
             new StrategyDescriptor("random-walker", "Random Walker", "BuiltIn", () => new RandomWalkerStrategy())
         ]));
         services.AddSingleton<BotRunnerService>();
-        services.AddSingleton<EntityRosterViewModel>();
         services.AddSingleton<MainWindowViewModel>();
         services.AddHttpClient("ArenaAuth");
         services.AddLogging();

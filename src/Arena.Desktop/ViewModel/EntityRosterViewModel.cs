@@ -8,7 +8,7 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Arena.Desktop.ViewModel
 {
-    public partial class EntityRosterViewModel : ObservableObject
+    public partial class EntityRosterViewModel : ObservableObject, IDisposable
     {
         public const int MaxOwnedEntities = 10;
 
@@ -37,6 +37,7 @@ namespace Arena.Desktop.ViewModel
             StrategyRegistry strategyRegistry,
             BotRunnerService botRunnerService)
         {
+            
             ArgumentNullException.ThrowIfNull(arenaViewModel);
             ArgumentNullException.ThrowIfNull(arenaConnectionService);
             ArgumentNullException.ThrowIfNull(strategyRegistry);
@@ -60,92 +61,58 @@ namespace Arena.Desktop.ViewModel
             _arenaViewModel.TickReceived += OnTickReceived;
         }
 
-        private void OnTickReceived(GridSnapshot? grid, IReadOnlyList<Event> events)
+        private void OnTickReceived(GridSnapshot? grid, IReadOnlyList<Event> events, IReadOnlyDictionary<int, TrackedEntity> trackedEntities)
         {
             var localPlayerId = _arenaViewModel.LocalPlayerId;
             if (localPlayerId <= 0) return;
 
             var pendingBefore = _pendingSpawns;
 
-            // 1. things that happened
+            // update pending spawns based on events that indicate a spawn has completed or failed
             foreach (var ev in events)
             {
                 switch (ev)
                 {
                     case EntityJoined e when e.PlayerId == localPlayerId:
-                        _pendingSpawns = Math.Max(0, _pendingSpawns - 1);
-                        if (GetOrAddOwnedEntity(e.EntityId) is { } joined)
-                        {
-                            (joined.X, joined.Y) = ((int)e.X, (int)e.Y);
-                        }
-                        break;
-
-                    case ActionCancelled e when e.CommandType == "Join":
+                    case ActionCancelled { CommandType: "Join" }:
                         _pendingSpawns = Math.Max(0, _pendingSpawns - 1);
                         break;
 
-                    case EntityDeathEvent e when e.VictimPlayerId == localPlayerId:
-                        if (FindOwnedEntity(e.VictimId) is { } dead)
-                        {
-                            dead.IsAlive = false;
-                            dead.Health = 0;
-                            dead.DiedAtTick = e.Tick;
-                        }
-                        break;
-
-                    case EntityRespawned e:
-                        if (FindOwnedEntity(e.EntityId) is { } back)
-                        {
-                            back.IsAlive = true;
-                            back.DiedAtTick = null;
-                            back.RespawnSecondsRemaining = 0;
-                            (back.X, back.Y) = ((int)e.X, (int)e.Y);
-                        }
-                        break;
-
-                    case EntityRemoved e:
-                        if (FindOwnedEntity(e.EntityId) is { } gone)
-                        {
-                            OwnedEntities.Remove(gone);
-                            _botRunnerService.PauseEntity(e.EntityId);
-                        }
-                        break;
-
-                    case MatchEnded:
-                        foreach (var o in OwnedEntities)
-                        {
-                            o.IsAlive = true;
-                            o.DiedAtTick = null;
-                            o.RespawnSecondsRemaining = 0;
-                        }
-                        break;
                 }
             }
 
-            // 2. how things are now
+
+            RemoveUntrackedOwnedEntities(trackedEntities, localPlayerId);
+            // sync owned entities
+            SyncOwnedEntities(trackedEntities, localPlayerId);
             if (grid is not null)
             {
-                foreach (var e in grid.Entities.Where(x => x.PlayerId == localPlayerId && x.Health > 0))
-                {
-                    if (GetOrAddOwnedEntity(e.Id) is not { } o) continue;
-                    (o.X, o.Y) = ((int)e.X, (int)e.Y);
-                    o.Health = e.Health;
-                    o.AttackPower = e.AttackPower;
-                    o.Kills = e.Kills;
-                    o.Deaths = e.Deaths;
-                    o.IsAlive = true;
-                    o.DiedAtTick = null;
-                    o.RespawnSecondsRemaining = 0;
-                }
 
-                foreach (var o in OwnedEntities.Where(x => !x.IsAlive))
+                foreach (var o in OwnedEntities)
                     o.UpdateRespawnCounter(grid.Tick);
             }
-
-
             if (_pendingSpawns != pendingBefore)
                 NotifySpawnCommandsCanExecuteChanged();
 
+        }
+
+        public void SyncOwnedEntities(IReadOnlyDictionary<int, TrackedEntity> trackedEntities, int localPlayerId)
+        {
+            foreach (var entity in trackedEntities.Values.Where(e => e.PlayerId == localPlayerId))
+            {
+                var owned = GetOrAddOwnedEntity(entity.Id);
+                if (owned is not null)
+                {
+                    owned.IsAlive = entity.IsAlive;
+                    owned.Health = entity.Health;
+                    owned.Kills = entity.Kills;
+                    owned.Deaths = entity.Deaths;
+                    owned.X = entity.X;
+                    owned.Y = entity.Y;
+                    owned.AttackPower = entity.AttackPower;
+                    owned.DiedAtTick = entity.DiedAtTick;
+                }
+            }
         }
         private OwnedEntityState? FindOwnedEntity(int id) =>
             OwnedEntities.FirstOrDefault(o => o.EntityId == id);
@@ -167,11 +134,26 @@ namespace Arena.Desktop.ViewModel
             _botRunnerService.SetStrategy(id, DefaultStrategyId);
             return added;
         }
+        private void RemoveUntrackedOwnedEntities(
+    IReadOnlyDictionary<int, TrackedEntity> trackedEntities,
+    int localPlayerId)
+        {
+            var removed = OwnedEntities
+                .Where(o => !trackedEntities.TryGetValue(o.EntityId, out var t) || t.PlayerId != localPlayerId)
+                .ToList();
+
+            foreach (var owned in removed)
+            {
+                OwnedEntities.Remove(owned);
+                _botRunnerService.PauseEntity(owned.EntityId);
+            }
+        }
+
         private void OnStrategyFaulted(int entityId, Exception exception)
         {
             void ApplyFault()
             {
-                var entity = OwnedEntities.FirstOrDefault(e => e.EntityId == entityId);
+                var entity = FindOwnedEntity(entityId);
                 if (entity is not null)
                 {
                     entity.LastFaultMessage = exception.Message;
@@ -333,6 +315,13 @@ namespace Arena.Desktop.ViewModel
             _pendingSpawns = 0;
             _botRunnerService.Reset(-1);
             NotifySpawnCommandsCanExecuteChanged();
+        }
+
+        public void Dispose()
+        {
+            _arenaConnectionService.StateChanged -= HandleConnectionStateChanged;
+            _botRunnerService.StrategyFaulted -= OnStrategyFaulted;
+            _arenaViewModel.TickReceived -= OnTickReceived;
         }
     }
 

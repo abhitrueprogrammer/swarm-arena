@@ -18,7 +18,7 @@
      - `AliveCount = g.Count(e => e.IsAlive)`
      - Sort descending by `Kills`, then ascending by `Deaths`, then `PlayerId` (matches `ArenaObject.GetWinner()`).
      - Highlight `PlayerId == LocalPlayerId`.
-   - **Match-Ended Banner**: when `MatchEnded` (`WinnerID`, `MatchId`, `Tick`) arrives, display a dismissible/auto-fading banner (`Match #MatchId ended at tick Tick — Winner: Player WinnerID`).
+   - **Match-Ended Banner**: when `MatchEnded` (`WinnerID`, `MatchId`, `Tick`) arrives, display a dismissible/auto-fading banner (`Match #MatchId ended — Winner: Player WinnerID`).
 
 2. **`EventFeedViewModel` + `EventFeedView.xaml`**
    - Ring-buffered `ObservableCollection<EventFeedItem>` capped at `const int MaxFeedItems = 300` (removing oldest when exceeded).

@@ -1,4 +1,5 @@
 ﻿using Arena.Contracts;
+using Arena.Desktop.Models;
 using Arena.Desktop.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using System;
@@ -8,11 +9,14 @@ using System.Windows.Threading;
 
 namespace Arena.Desktop.ViewModel
 {
-    public partial class ArenaViewModel : ObservableObject
+    public partial class ArenaViewModel : ObservableObject, IDisposable
     {
-        public event Action<GridSnapshot?, IReadOnlyList<Event>>? TickReceived;
+        public event Action<GridSnapshot?, IReadOnlyList<Event>, IReadOnlyDictionary<int, TrackedEntity>>? TickReceived;
         partial void OnSelectedEntityIdChanged(int? value) => RefreshSelectedEntity();
         partial void OnLatestSnapshotChanged(GridSnapshot value) => RefreshSelectedEntity();
+
+        private readonly Dictionary<int, TrackedEntity> _trackedEntities = new();
+
         [ObservableProperty]
         GridSnapshot latestSnapshot = new GridSnapshot(32, 32, []);
 
@@ -23,7 +27,7 @@ namespace Arena.Desktop.ViewModel
         int? selectedEntityId;
 
         [ObservableProperty]
-        EntitySnapshot? selectedEntity;
+        TrackedEntity? selectedEntity;
 
         [ObservableProperty]
         int? matchId;
@@ -35,10 +39,18 @@ namespace Arena.Desktop.ViewModel
         bool showEffects = true;
 
         private readonly TickStateCoalescer _coalescer = new();
+        private readonly IArenaConnectionService _arenaService;
 
         public ArenaViewModel(IArenaConnectionService arenaService)
         {
-            arenaService.TickReceived += OnTickReceived;
+            ArgumentNullException.ThrowIfNull(arenaService);
+            _arenaService = arenaService;
+            _arenaService.TickReceived += OnTickReceived;
+        }
+
+        public void Dispose()
+        {
+            _arenaService.TickReceived -= OnTickReceived;
         }
 
         private void OnTickReceived(GridSnapshot grid, IReadOnlyList<Event> events)
@@ -70,64 +82,131 @@ namespace Arena.Desktop.ViewModel
 
 
         /// <summary>
-        /// If the selected entity is missing from the latest snapshot but was previously alive,
-        /// keep it in the selection and mark it as dead so the UI can display its dead state.
-        /// If the entity is missing and was already dead, clear the selection.
-        /// This method is called whenever the selected entity ID or the latest snapshot changes.
+        /// Updates <see cref="SelectedEntity"/> from <c>_trackedEntities</c> (including dead entities
+        /// awaiting respawn), or clears it if no entity is selected or it has been removed.
         /// </summary>
         private void RefreshSelectedEntity()
         {
-            if (SelectedEntityId is not int id)
-            {
-                SelectedEntity = null;
-                return;
-            }
+            SelectedEntity = SelectedEntityId is int id && _trackedEntities.TryGetValue(id, out var found)
+                ? found
+                : null;
 
-            var found = LatestSnapshot.Entities.FirstOrDefault(e => e.Id == id);
-            if (found is not null)
-            {
-                SelectedEntity = found;
-            }
-            else if (SelectedEntity?.Id == id && SelectedEntity.IsAlive)
-            {
-                SelectedEntity = SelectedEntity with { IsAlive = false, Health = 0 };
-            }
+        }
+        public void ClearTrackedEntities()
+        {
+            _trackedEntities.Clear();
+            SelectedEntity = null;
         }
         internal void DrainPendingTicks()
         {
             if (_coalescer.TryConsume(out var grid, out var events, out var droppedEvents))
             {
+                ApplyTickStates(grid, events);
                 if (grid is not null)
                 {
                     LatestSnapshot = grid;
                 }
-                
-                if (events.Count > 0)
-                {
-                    foreach (var e in events)
-                    {
-                        HandleEvent(e);
-                    }
-                }
-                TickReceived?.Invoke(grid, events);
+                RefreshSelectedEntity();
+                TickReceived?.Invoke(grid, events, _trackedEntities);
             }
         }
-
-        private void HandleEvent(Event e)
+        private void ApplyTickStates(GridSnapshot? grid, IReadOnlyList<Event> events)
         {
-            if (e is MatchStarted mse)
+            foreach (var ev in events)
             {
-                MatchId = mse.MatchId;
-            }
-            else if (e is MatchEnded)
-            {
-                MatchId = null;
-            }
-            else if (e is EntityRemoved removed && removed.EntityId == SelectedEntityId)
-            {
-                SelectedEntityId = null;
+                switch (ev)
+                {
+                    case EntityJoined e:
+                        {
+
+                            if (!_trackedEntities.ContainsKey(e.EntityId))
+                            {
+                                _trackedEntities[e.EntityId] = new TrackedEntity(
+                                    Id: e.EntityId,
+                                    PlayerId: e.PlayerId,
+                                    X: (int)e.X,
+                                    Y: (int)e.Y,
+                                    IsAlive: true,
+                                    Deaths: 0,
+                                    Kills: 0,
+                                    Health: 100,
+                                    AttackPower: 10);
+                            }
+                            break;
+                        }
+                    case EntityRemoved e:
+                        {
+
+                            _trackedEntities.Remove(e.EntityId);
+                            if (e.EntityId == SelectedEntityId)
+                            {
+                                SelectedEntityId = null;
+                            }
+                            break;
+                        }
+                    case EntityDeathEvent e:
+                        {
+
+                            if (_trackedEntities.TryGetValue(e.VictimId, out var victim))
+                            {
+                                _trackedEntities[e.VictimId] = victim with
+                                {
+                                    IsAlive = false,
+                                    Health = 0,
+                                    Deaths = victim.Deaths + 1,
+                                    DiedAtTick = e.Tick
+                                };
+                            }
+                            break;
+                        }
+
+                    case EntityRespawned e:
+                        {
+
+                            if (_trackedEntities.TryGetValue(e.EntityId, out var entity))
+                            {
+                                _trackedEntities[e.EntityId] = entity with
+                                {
+                                    X = (int)e.X,
+                                    Y = (int)e.Y,
+                                    IsAlive = true,
+                                    Health = 100,
+                                    DiedAtTick = null
+                                };
+                            }
+                            break;
+                        }
+                    case MatchEnded e:
+                        MatchId = null;
+                        foreach (var (id, entity) in _trackedEntities.ToList())
+                        {
+                            _trackedEntities[id] = entity with
+                            {
+                                IsAlive = true,
+                                Health = 100,
+                                DiedAtTick = null,
+                                Kills = 0,
+                                Deaths = 0
+                            };
+                        }
+                        break;
+
+                    case MatchStarted e:
+                        MatchId = e.MatchId;
+                        break;
+                }
             }
 
+            if (grid is not null)
+            {
+                foreach (var e in grid.Entities)
+                {
+                    _trackedEntities[e.Id] = new TrackedEntity(
+                        e.Id, e.PlayerId, e.X, e.Y,
+                        IsAlive: true, e.Deaths, e.Kills, e.Health, e.AttackPower,
+                        DiedAtTick: null);
+                }
+            }
         }
     }
 }
