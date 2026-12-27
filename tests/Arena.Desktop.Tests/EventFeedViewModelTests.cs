@@ -151,4 +151,56 @@ public sealed class EventFeedViewModelTests
         Assert.Equal("Action cancelled: entityId=5, commandType=MoveCommand, reason=Blocked", items[0].Text);
         Assert.Equal("Action cancelled: entityId=5, commandType=AttackCommand, reason=No target", items[1].Text);
     }
+
+    [Fact]
+    public async Task EntityRemoved_UsesTrackedOwnershipForIsMine_IncludingSameTickJoinAndAfterPriorTick()
+    {
+        var (feed, arena, connection, runner) = CreateSut();
+        await using var _ = runner;
+
+        var owned = new EntitySnapshot(5, LocalPlayerId, 1, 2, IsAlive: true, Deaths: 0, Kills: 0, Health: 100, AttackPower: 10);
+        connection.PublishTick(10, [], owned);
+        arena.DrainPendingTicks();
+
+        // Remove entity 5 (seen previously), join+remove entity 7 in the same batch, remove enemy entity 9.
+        connection.PublishTick(
+            11,
+            [
+                new EntityRemoved(11, 5),
+                new EntityJoined(11, 7, LocalPlayerId, 3, 3),
+                new EntityRemoved(11, 7),
+                new EntityRemoved(11, 9)
+            ]);
+        arena.DrainPendingTicks();
+
+        // Subsequent events for removed entity 5 should no longer be marked as mine.
+        connection.PublishTick(12, [new EntityRespawned(12, 5, 1, 1)]);
+        arena.DrainPendingTicks();
+
+        var items = VisibleItems(feed);
+        Assert.True(items.Single(i => i.Text == "Entity removed: entityId=5").IsMine);
+        Assert.True(items.Single(i => i.Text == "Entity removed: entityId=7").IsMine);
+        Assert.False(items.Single(i => i.Text == "Entity removed: entityId=9").IsMine);
+        Assert.False(items.Single(i => i.Text == "Entity respawned: entityId=5, x=1, y=1").IsMine);
+    }
+
+    [Fact]
+    public async Task ClearForLogout_ClearsItemsAndOwnedEntityIds()
+    {
+        var (feed, arena, connection, runner) = CreateSut();
+        await using var _ = runner;
+
+        var owned = new EntitySnapshot(5, LocalPlayerId, 1, 2, IsAlive: true, Deaths: 0, Kills: 0, Health: 100, AttackPower: 10);
+        connection.PublishTick(10, [new EntityJoined(10, 5, LocalPlayerId, 1, 2)], owned);
+        arena.DrainPendingTicks();
+        Assert.NotEmpty(VisibleItems(feed));
+
+        feed.ClearForLogout();
+        Assert.Empty(VisibleItems(feed));
+
+        connection.PublishTick(11, [new EntityRemoved(11, 5)]);
+        arena.DrainPendingTicks();
+        var item = Assert.Single(VisibleItems(feed));
+        Assert.False(item.IsMine);
+    }
 }

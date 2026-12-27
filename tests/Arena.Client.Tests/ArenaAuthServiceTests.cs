@@ -138,6 +138,80 @@ public sealed class ArenaAuthServiceTests
     }
 
     [Fact]
+    public async Task RegisterAsync_BadRequestWithValidationProblemDetails_JoinsErrorMessages()
+    {
+        const string json = """
+            {
+              "title": "One or more validation errors occurred.",
+              "status": 400,
+              "errors": {
+                "DuplicateEmail": ["Email 'dup@arena.test' is already taken."],
+                "PasswordTooShort": ["Passwords must be at least 6 characters."]
+              }
+            }
+            """;
+        var handler = new StubHttpMessageHandler((_, _) =>
+            Task.FromResult(JsonResponse(HttpStatusCode.BadRequest, json)));
+        var sut = CreateService(handler, out var client);
+        using var _ = client;
+
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() =>
+            sut.RegisterAsync("http://localhost:5000", "dup@arena.test", "123", CancellationToken.None));
+
+        Assert.Equal(HttpStatusCode.BadRequest, ex.StatusCode);
+        Assert.Equal(
+            "Email 'dup@arena.test' is already taken. Passwords must be at least 6 characters.",
+            ex.Message);
+    }
+
+    [Fact]
+    public async Task RegisterAsync_BadRequestWithoutErrors_FallsBackToEnsureSuccessMessage()
+    {
+        const string json = """{"title":"Bad Request","status":400}""";
+        var handler = new StubHttpMessageHandler((_, _) =>
+            Task.FromResult(JsonResponse(HttpStatusCode.BadRequest, json)));
+        var sut = CreateService(handler, out var client);
+        using var _ = client;
+
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() =>
+            sut.RegisterAsync("http://localhost:5000", "p@arena.test", "123", CancellationToken.None));
+
+        Assert.Equal(HttpStatusCode.BadRequest, ex.StatusCode);
+        Assert.Equal($"Register failed: 400 BadRequest. Body: {json}", ex.Message);
+    }
+
+    [Fact]
+    public async Task LoginAsync_LockedStatus_ThrowsLockoutMessage()
+    {
+        var handler = new StubHttpMessageHandler((_, _) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.Locked)));
+        var sut = CreateService(handler, out var client);
+        using var _ = client;
+
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() =>
+            sut.LoginAsync("http://localhost:5000", "u@arena.test", "wrong", CancellationToken.None));
+
+        Assert.Equal(HttpStatusCode.Locked, ex.StatusCode);
+        Assert.Contains("locked out", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task LoginAsync_UnauthorizedWithLockedOutDetail_ThrowsLockoutMessage()
+    {
+        const string json = """{"type":"about:blank","title":"Unauthorized","status":401,"detail":"LockedOut"}""";
+        var handler = new StubHttpMessageHandler((_, _) =>
+            Task.FromResult(JsonResponse(HttpStatusCode.Unauthorized, json)));
+        var sut = CreateService(handler, out var client);
+        using var _ = client;
+
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() =>
+            sut.LoginAsync("http://localhost:5000", "u@arena.test", "wrong", CancellationToken.None));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, ex.StatusCode);
+        Assert.Contains("locked out", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task LoginAsync_ValidResponse_ReturnsSessionAndStoresAccessToken()
     {
         var handler = new StubHttpMessageHandler((_, _) =>

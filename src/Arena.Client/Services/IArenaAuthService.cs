@@ -11,5 +11,5 @@
     
         Task<(string Username, int PlayerId)> GetMeAsync(CancellationToken ct = default);
     
-        void Logout();
+        Task LogoutAsync(CancellationToken ct = default);
     }

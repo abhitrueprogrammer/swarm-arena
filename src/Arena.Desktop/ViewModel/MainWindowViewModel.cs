@@ -56,9 +56,10 @@ namespace Arena.Desktop.ViewModel
         public async Task LogoutAsync()
         {
             await _arenaService.DisconnectAsync();
-            _authService.Logout();
+            await _authService.LogoutAsync(CancellationToken.None);
             ResetArenaState();
             Leaderboard.ClearForLogout();
+            EventFeed.ClearForLogout();
             SetLoginState(string.Empty, string.Empty, 0);
             Roster.ClearForLogout();
             LoginRequested?.Invoke(this, EventArgs.Empty);

@@ -83,13 +83,27 @@ public partial class EventFeedViewModel : ObservableObject, IDisposable
                 _ownedEntityIds.Add(entity.Id);
             }
         }
+        foreach (var ev in events)
+        {
+            if (ev is EntityJoined ej && ej.PlayerId == _arena.LocalPlayerId)
+            {
+                _ownedEntityIds.Add(ej.EntityId);
+            }
+        }
         _lastKnownTick = grid?.Tick ?? _lastKnownTick;
         foreach (var ev in events)
         {
-            var item = FormatEvent(ev, trackedEntities, _arena.LocalPlayerId);
+            var item = FormatEvent(ev, _arena.LocalPlayerId);
             if (item is not null)
             {
                 AddItem(item);
+            }
+        }
+        foreach (var ev in events)
+        {
+            if (ev is EntityRemoved er)
+            {
+                _ownedEntityIds.Remove(er.EntityId);
             }
         }
     }
@@ -138,7 +152,6 @@ public partial class EventFeedViewModel : ObservableObject, IDisposable
     /// </remarks>
     private EventFeedItem? FormatEvent(
         Event ev,
-        IReadOnlyDictionary<int, TrackedEntity> trackedEntities,
         int localPlayerId)
     {
         if (ev is EntityHitEvent)
@@ -175,10 +188,10 @@ public partial class EventFeedViewModel : ObservableObject, IDisposable
             IsMine: ev switch
             {
                 EntityJoined ej => ej.PlayerId == localPlayerId,
-                EntityRemoved er => trackedEntities.TryGetValue(er.EntityId, out var entity) && entity.PlayerId == localPlayerId,
+                EntityRemoved er => _ownedEntityIds.Contains(er.EntityId),
                 EntityDeathEvent ed => ed.VictimPlayerId == localPlayerId || ed.KillerPlayerIds.Contains(localPlayerId),
-                EntityRespawned er => trackedEntities.TryGetValue(er.EntityId, out var entity) && entity.PlayerId == localPlayerId,
-                ActionCancelled ac => trackedEntities.TryGetValue(ac.EntityId, out var entity) && entity.PlayerId == localPlayerId,
+                EntityRespawned er => _ownedEntityIds.Contains(er.EntityId),
+                ActionCancelled ac => _ownedEntityIds.Contains(ac.EntityId),
                 _ => false
             });
     }
