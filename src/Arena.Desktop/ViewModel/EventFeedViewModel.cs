@@ -141,6 +141,11 @@ public partial class EventFeedViewModel : ObservableObject, IDisposable
         IReadOnlyDictionary<int, TrackedEntity> trackedEntities,
         int localPlayerId)
     {
+        if (ev is EntityHitEvent)
+        {
+            return null;
+        }
+
         return new EventFeedItem(
             Tick: ev.Tick,
             Text: ev switch
@@ -149,7 +154,6 @@ public partial class EventFeedViewModel : ObservableObject, IDisposable
                 MatchEnded me => $"Match ended: winner={me.WinnerId}, matchId={me.MatchId}",
                 EntityJoined ej => $"Entity joined: entityId={ej.EntityId}, playerId={ej.PlayerId}, x={ej.X}, y={ej.Y}",
                 EntityRemoved er => $"Entity removed: entityId={er.EntityId}",
-                EntityHitEvent eh => $"Entity hit: attackerId={eh.AttackerId}, victimId={eh.VictimId}, damage={eh.Damage}",
                 EntityDeathEvent ed => $"Entity death: victimId={ed.VictimId}, killerIds=[{string.Join(',', ed.KillerIds)}]",
                 EntityRespawned er => $"Entity respawned: entityId={er.EntityId}, x={er.X}, y={er.Y}",
                 ActionCancelled ac => $"Action cancelled: entityId={ac.EntityId}, commandType={ac.CommandType}, reason={ac.Reason}",
@@ -162,10 +166,9 @@ public partial class EventFeedViewModel : ObservableObject, IDisposable
                 MatchEnded => EventFeedCategory.Match,
                 EntityJoined => EventFeedCategory.Info,
                 EntityRemoved => EventFeedCategory.Info,
-                EntityHitEvent => EventFeedCategory.Kill,
                 EntityDeathEvent => EventFeedCategory.Kill,
                 EntityRespawned => EventFeedCategory.Info,
-                ActionCancelled => EventFeedCategory.Warning,
+                ActionCancelled => EventFeedCategory.Cancelled,
                 _ => EventFeedCategory.Info
             }
             ,
@@ -173,7 +176,6 @@ public partial class EventFeedViewModel : ObservableObject, IDisposable
             {
                 EntityJoined ej => ej.PlayerId == localPlayerId,
                 EntityRemoved er => trackedEntities.TryGetValue(er.EntityId, out var entity) && entity.PlayerId == localPlayerId,
-                EntityHitEvent eh => eh.AttackerPlayerId == localPlayerId || eh.VictimPlayerId == localPlayerId,
                 EntityDeathEvent ed => ed.VictimPlayerId == localPlayerId || ed.KillerPlayerIds.Contains(localPlayerId),
                 EntityRespawned er => trackedEntities.TryGetValue(er.EntityId, out var entity) && entity.PlayerId == localPlayerId,
                 ActionCancelled ac => trackedEntities.TryGetValue(ac.EntityId, out var entity) && entity.PlayerId == localPlayerId,
@@ -207,10 +209,10 @@ public partial class EventFeedViewModel : ObservableObject, IDisposable
 
         return ActiveFilter switch
         {
-            EventFeedFilter.All => true,
-            EventFeedFilter.Mine => item.IsMine,
+            EventFeedFilter.All => item.Category != EventFeedCategory.Cancelled,
+            EventFeedFilter.Mine => item.IsMine && item.Category != EventFeedCategory.Cancelled,
             EventFeedFilter.KillsAndMatches => item.Category is EventFeedCategory.Kill or EventFeedCategory.Match,
-            EventFeedFilter.Warnings => item.Category == EventFeedCategory.Warning,
+            EventFeedFilter.Warnings => item.Category is EventFeedCategory.Warning or EventFeedCategory.Cancelled,
             _ => false
         };
     }

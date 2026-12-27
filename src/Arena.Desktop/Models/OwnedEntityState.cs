@@ -43,6 +43,9 @@ public partial class OwnedEntityState : ObservableObject
     [ObservableProperty]
     private string? lastFaultMessage;
 
+    [ObservableProperty]
+    private bool isChecked;
+
 
     public void UpdateRespawnCounter(int currentTick)
     {

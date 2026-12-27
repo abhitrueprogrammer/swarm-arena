@@ -26,11 +26,27 @@
                     <Button Content="Spawn 1" Command="{Binding SpawnOneCommand}"/>
                     <Button Content="Fill to 10" Command="{Binding SpawnToMaxCommand}"/>
                 </StackPanel>
-                <DockPanel Margin="0,0,0,8">
-                    <Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Apply to active"
+                <DockPanel Margin="0,0,0,6">
+                    <Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Apply"
                             Command="{Binding ApplyBulkStrategyCommand}"/>
                     <ComboBox ItemsSource="{Binding Strategies}" DisplayMemberPath="DisplayName"
                               SelectedItem="{Binding SelectedBulkStrategy}"/>
+                </DockPanel>
+                <DockPanel Margin="0,0,0,8">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button Content="Pause" Margin="6,0,0,0"
+                                Command="{Binding PauseSelectedCommand}"/>
+                        <Button Content="Resume" Margin="6,0,0,0"
+                                Command="{Binding ResumeSelectedCommand}"/>
+                    </StackPanel>
+                    <CheckBox VerticalAlignment="Center"
+                              IsChecked="{Binding IsAllChecked, Mode=OneWay}"
+                              IsEnabled="{Binding HasOwnedEntities}"
+                              Command="{Binding ToggleSelectAllCommand}">
+                        <TextBlock>
+                            <Run Text="All ("/><Run Text="{Binding CheckedCount, Mode=OneWay}"/><Run Text=")"/>
+                        </TextBlock>
+                    </CheckBox>
                 </DockPanel>
             </StackPanel>
 
@@ -120,18 +136,22 @@
                     <DataTemplate>
                         <Grid x:Name="Row">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="70"/>
+                                <ColumnDefinition Width="22"/>
+                                <ColumnDefinition Width="54"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="20"/>
                             </Grid.ColumnDefinitions>
-                            <ProgressBar x:Name="Hp" Grid.Column="0" Height="6" Maximum="100"
+                            <CheckBox Grid.Column="0" VerticalAlignment="Center"
+                                      IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                      Command="{Binding DataContext.RefreshBulkSelectionCommand, ElementName=Root}"/>
+                            <ProgressBar x:Name="Hp" Grid.Column="1" Height="6" Maximum="100"
                                          Foreground="#16A34A"
                                          Value="{Binding Health, Mode=OneWay}"/>
-                            <TextBlock x:Name="Status" Grid.Column="0" Visibility="Collapsed" VerticalAlignment="Center"
+                            <TextBlock x:Name="Status" Grid.Column="1" Visibility="Collapsed" VerticalAlignment="Center"
                                        Text="{Binding RespawnSecondsRemaining, StringFormat={}{0:0.0}s}"/>
-                            <TextBlock x:Name="Name" Grid.Column="1" Margin="8,0" VerticalAlignment="Center"
+                            <TextBlock x:Name="Name" Grid.Column="2" Margin="6,0" VerticalAlignment="Center"
                                        Text="{Binding StrategyId}" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock x:Name="Icon" Grid.Column="2" VerticalAlignment="Center" FontWeight="Bold"
+                            <TextBlock x:Name="Icon" Grid.Column="3" VerticalAlignment="Center" FontWeight="Bold"
                                        Text="!" Foreground="#DC2626"/>
                         </Grid>
                         <DataTemplate.Triggers>

@@ -17,6 +17,22 @@ namespace Arena.Desktop.ViewModel
 
         public int OwnedCount => OwnedEntities.Count;
 
+        public bool HasOwnedEntities => OwnedEntities.Count > 0;
+
+        public int CheckedCount => OwnedEntities.Count(e => e.IsChecked);
+
+        /// <summary>
+        /// True when all owned bots are checked, false when none are checked, null when partially checked.
+        /// </summary>
+        public bool? IsAllChecked => OwnedEntities.Count == 0
+            ? false
+            : CheckedCount switch
+            {
+                0 => false,
+                var count when count == OwnedEntities.Count => true,
+                _ => null
+            };
+
         public string DefaultStrategyId { get; } = "hunter";
 
         public IReadOnlyList<StrategyDescriptor> Strategies { get; }
@@ -52,7 +68,9 @@ namespace Arena.Desktop.ViewModel
             OwnedEntities.CollectionChanged += (_, _) =>
             {
                 OnPropertyChanged(nameof(OwnedCount));
+                OnPropertyChanged(nameof(HasOwnedEntities));
                 NotifySpawnCommandsCanExecuteChanged();
+                NotifyBulkSelectionChanged();
             };
 
             _arenaConnectionService.StateChanged += HandleConnectionStateChanged;
@@ -157,6 +175,7 @@ namespace Arena.Desktop.ViewModel
                 {
                     entity.LastFaultMessage = exception.Message;
                     entity.ControlMode = EntityControlMode.Paused;
+                    NotifyBulkSelectionChanged();
                 }
             }
 
@@ -211,17 +230,81 @@ namespace Arena.Desktop.ViewModel
             }
         }
 
+        partial void OnSelectedBulkStrategyChanged(StrategyDescriptor? value) =>
+            ApplyBulkStrategyCommand.NotifyCanExecuteChanged();
+
+        private bool CanApplyBulkStrategy() => CheckedCount > 0 && SelectedBulkStrategy is not null;
+
+        private bool CanPauseSelected() =>
+            OwnedEntities.Any(e => e.IsChecked && e.ControlMode != EntityControlMode.Paused);
+
+        private bool CanResumeSelected() =>
+            OwnedEntities.Any(e => e.IsChecked && e.ControlMode == EntityControlMode.Paused);
+
+        private void NotifyBulkSelectionChanged()
+        {
+            OnPropertyChanged(nameof(CheckedCount));
+            OnPropertyChanged(nameof(IsAllChecked));
+            ApplyBulkStrategyCommand.NotifyCanExecuteChanged();
+            PauseSelectedCommand.NotifyCanExecuteChanged();
+            ResumeSelectedCommand.NotifyCanExecuteChanged();
+        }
+
         [RelayCommand]
+        private void RefreshBulkSelection() => NotifyBulkSelectionChanged();
+
+        [RelayCommand]
+        public void ToggleSelectAll()
+        {
+            if (OwnedEntities.Count == 0)
+            {
+                return;
+            }
+
+            // If none or only some are checked, check all; if all are checked, uncheck all.
+            var target = CheckedCount < OwnedEntities.Count;
+            foreach (var entity in OwnedEntities)
+            {
+                entity.IsChecked = target;
+            }
+
+            NotifyBulkSelectionChanged();
+        }
+
+        [RelayCommand(CanExecute = nameof(CanApplyBulkStrategy))]
         public void ApplyBulkStrategy()
         {
             if (SelectedBulkStrategy is null)
             {
                 return;
             }
-            foreach (var entity in OwnedEntities)
+
+            foreach (var entity in OwnedEntities.Where(e => e.IsChecked))
             {
                 SetEntityStrategy(entity, SelectedBulkStrategy.Id);
             }
+        }
+
+        [RelayCommand(CanExecute = nameof(CanPauseSelected))]
+        public void PauseSelected()
+        {
+            foreach (var entity in OwnedEntities.Where(e => e.IsChecked && e.ControlMode != EntityControlMode.Paused))
+            {
+                PauseEntityState(entity);
+            }
+
+            NotifyBulkSelectionChanged();
+        }
+
+        [RelayCommand(CanExecute = nameof(CanResumeSelected))]
+        public void ResumeSelected()
+        {
+            foreach (var entity in OwnedEntities.Where(e => e.IsChecked && e.ControlMode == EntityControlMode.Paused))
+            {
+                ResumeEntityState(entity);
+            }
+
+            NotifyBulkSelectionChanged();
         }
 
         public void SetEntityStrategy(OwnedEntityState? entity, string strategyId)
@@ -251,19 +334,31 @@ namespace Arena.Desktop.ViewModel
 
             if (entity.ControlMode == EntityControlMode.Paused)
             {
-                var strategyId = string.IsNullOrWhiteSpace(entity.StrategyId)
-                    ? DefaultStrategyId
-                    : entity.StrategyId;
-                _botRunnerService.SetStrategy(entity.EntityId, strategyId);
-                entity.StrategyId = strategyId;
-                entity.LastFaultMessage = null;
-                entity.ControlMode = EntityControlMode.Bot;
+                ResumeEntityState(entity);
             }
             else
             {
-                _botRunnerService.PauseEntity(entity.EntityId);
-                entity.ControlMode = EntityControlMode.Paused;
+                PauseEntityState(entity);
             }
+
+            NotifyBulkSelectionChanged();
+        }
+
+        private void PauseEntityState(OwnedEntityState entity)
+        {
+            _botRunnerService.PauseEntity(entity.EntityId);
+            entity.ControlMode = EntityControlMode.Paused;
+        }
+
+        private void ResumeEntityState(OwnedEntityState entity)
+        {
+            var strategyId = string.IsNullOrWhiteSpace(entity.StrategyId)
+                ? DefaultStrategyId
+                : entity.StrategyId;
+            _botRunnerService.SetStrategy(entity.EntityId, strategyId);
+            entity.StrategyId = strategyId;
+            entity.LastFaultMessage = null;
+            entity.ControlMode = EntityControlMode.Bot;
         }
 
         private void HandleConnectionStateChanged(ConnectionState newState)

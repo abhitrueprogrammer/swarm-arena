@@ -632,6 +632,9 @@ public sealed class EntityRosterViewModelTests
         var bot1 = MakeOwnedEntity(1, EntityControlMode.Bot);
         var bot2 = MakeOwnedEntity(2, EntityControlMode.Bot);
         var paused = MakeOwnedEntity(3, EntityControlMode.Paused, lastFaultMessage: "faulted earlier");
+        bot1.IsChecked = true;
+        bot2.IsChecked = true;
+        paused.IsChecked = true;
         roster.OwnedEntities.Add(bot1);
         roster.OwnedEntities.Add(bot2);
         roster.OwnedEntities.Add(paused);
@@ -1190,5 +1193,321 @@ public sealed class EntityRosterViewModelTests
         connection.PublishTick(snapshot with { Tick = 12 }, []);
         await Task.Delay(50);
         Assert.Equal(commandsBeforeLogout, connection.Commands.Count);
+    }
+
+    [Fact]
+    public async Task BulkCommands_DisabledWhenEmptyOrNoneChecked()
+    {
+        var (roster, _, _, runner) = CreateSut();
+        await using var _ = runner;
+
+        Assert.False(roster.HasOwnedEntities);
+        Assert.Equal(0, roster.CheckedCount);
+        Assert.False(roster.IsAllChecked);
+        Assert.False(roster.ApplyBulkStrategyCommand.CanExecute(null));
+        Assert.False(roster.PauseSelectedCommand.CanExecute(null));
+        Assert.False(roster.ResumeSelectedCommand.CanExecute(null));
+
+        roster.OwnedEntities.Add(MakeOwnedEntity(1, EntityControlMode.Bot));
+        roster.OwnedEntities.Add(MakeOwnedEntity(2, EntityControlMode.Paused));
+
+        Assert.True(roster.HasOwnedEntities);
+        Assert.Equal(0, roster.CheckedCount);
+        Assert.False(roster.IsAllChecked);
+        Assert.False(roster.ApplyBulkStrategyCommand.CanExecute(null));
+        Assert.False(roster.PauseSelectedCommand.CanExecute(null));
+        Assert.False(roster.ResumeSelectedCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task BulkCommands_TransitionBasedCanExecute_UpdatesAcrossModesAndFaults()
+    {
+        var registry = new StrategyRegistry(
+        [
+            new StrategyDescriptor("faulty", "Faulty", "Test", () => new StubStrategy((_, _) => throw new InvalidOperationException("boom"))),
+            new StrategyDescriptor("healthy", "Healthy", "Test", () => new StubStrategy((e, _) => new SkipDecision(e.Id)))
+        ]);
+
+        var (roster, _, connection, runner) = CreateSut(registry: registry);
+        await using var _ = runner;
+        runner.Reset(LocalPlayerId);
+
+        var active1 = MakeOwnedEntity(1, EntityControlMode.Bot, strategyId: "faulty");
+        var active2 = MakeOwnedEntity(2, EntityControlMode.Bot, strategyId: "healthy");
+        var paused = MakeOwnedEntity(3, EntityControlMode.Paused, strategyId: "healthy");
+        roster.OwnedEntities.Add(active1);
+        roster.OwnedEntities.Add(active2);
+        roster.OwnedEntities.Add(paused);
+
+        var canExecuteNotifications = 0;
+        roster.PauseSelectedCommand.CanExecuteChanged += (_, _) => canExecuteNotifications++;
+        roster.ResumeSelectedCommand.CanExecuteChanged += (_, _) => canExecuteNotifications++;
+        roster.ApplyBulkStrategyCommand.CanExecuteChanged += (_, _) => canExecuteNotifications++;
+
+        // Only active bots checked -> Pause enabled, Resume disabled.
+        active1.IsChecked = true;
+        roster.RefreshBulkSelectionCommand.Execute(null);
+        Assert.True(roster.PauseSelectedCommand.CanExecute(null));
+        Assert.False(roster.ResumeSelectedCommand.CanExecute(null));
+        Assert.True(roster.ApplyBulkStrategyCommand.CanExecute(null));
+        Assert.True(canExecuteNotifications > 0);
+
+        // Add paused bot -> both Pause and Resume enabled.
+        paused.IsChecked = true;
+        roster.RefreshBulkSelectionCommand.Execute(null);
+        Assert.True(roster.PauseSelectedCommand.CanExecute(null));
+        Assert.True(roster.ResumeSelectedCommand.CanExecute(null));
+
+        // Only paused bot checked -> Pause disabled, Resume enabled.
+        active1.IsChecked = false;
+        roster.RefreshBulkSelectionCommand.Execute(null);
+        Assert.False(roster.PauseSelectedCommand.CanExecute(null));
+        Assert.True(roster.ResumeSelectedCommand.CanExecute(null));
+
+        // Individual TogglePause updates CanExecute immediately.
+        roster.TogglePauseCommand.Execute(paused);
+        Assert.True(roster.PauseSelectedCommand.CanExecute(null));
+        Assert.False(roster.ResumeSelectedCommand.CanExecute(null));
+
+        // PauseSelected flips state and updates CanExecute immediately.
+        roster.PauseSelectedCommand.Execute(null);
+        Assert.False(roster.PauseSelectedCommand.CanExecute(null));
+        Assert.True(roster.ResumeSelectedCommand.CanExecute(null));
+
+        // ResumeSelected flips state and updates CanExecute immediately.
+        roster.ResumeSelectedCommand.Execute(null);
+        Assert.True(roster.PauseSelectedCommand.CanExecute(null));
+        Assert.False(roster.ResumeSelectedCommand.CanExecute(null));
+
+        // Strategy fault on a checked bot updates CanExecute immediately.
+        paused.IsChecked = false;
+        active1.IsChecked = true;
+        roster.SetEntityStrategy(active1, "faulty");
+        roster.RefreshBulkSelectionCommand.Execute(null);
+        Assert.True(roster.PauseSelectedCommand.CanExecute(null));
+        Assert.False(roster.ResumeSelectedCommand.CanExecute(null));
+
+        var faultTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        runner.StrategyFaulted += (_, _) => faultTcs.TrySetResult();
+        canExecuteNotifications = 0;
+
+        connection.PublishTick(new GridSnapshot(32, 32, [MakeSnapshotEntity(1, 2, 2)]));
+        await faultTcs.Task.WaitAsync(WaitTimeout);
+
+        Assert.Equal(EntityControlMode.Paused, active1.ControlMode);
+        Assert.False(roster.PauseSelectedCommand.CanExecute(null));
+        Assert.True(roster.ResumeSelectedCommand.CanExecute(null));
+        Assert.True(canExecuteNotifications > 0);
+    }
+
+    [Fact]
+    public async Task ApplyBulkStrategyCommand_UpdatesOnlyCheckedBots_AndKeepsChecked_AndRequiresStrategy()
+    {
+        var createdInstances = new ConcurrentQueue<StubStrategy>();
+        var stubDescriptor = new StrategyDescriptor("stub", "Stub", "Test", () =>
+        {
+            var instance = new StubStrategy((e, _) => new SkipDecision(e.Id));
+            createdInstances.Enqueue(instance);
+            return instance;
+        });
+        var registry = new StrategyRegistry([stubDescriptor]);
+
+        var (roster, _, _, runner) = CreateSut(registry: registry);
+        await using var _ = runner;
+        runner.Reset(LocalPlayerId);
+
+        var checkedBot = MakeOwnedEntity(1, EntityControlMode.Bot, strategyId: "hunter");
+        var uncheckedBot = MakeOwnedEntity(2, EntityControlMode.Bot, strategyId: "hunter");
+        checkedBot.IsChecked = true;
+        roster.OwnedEntities.Add(checkedBot);
+        roster.OwnedEntities.Add(uncheckedBot);
+
+        roster.SelectedBulkStrategy = stubDescriptor;
+        Assert.True(roster.ApplyBulkStrategyCommand.CanExecute(null));
+
+        roster.ApplyBulkStrategyCommand.Execute(null);
+
+        Assert.Equal("stub", checkedBot.StrategyId);
+        Assert.True(checkedBot.IsChecked);
+        Assert.Equal("hunter", uncheckedBot.StrategyId);
+        Assert.False(uncheckedBot.IsChecked);
+        Assert.Single(createdInstances);
+
+        roster.SelectedBulkStrategy = null;
+        Assert.False(roster.ApplyBulkStrategyCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task ToggleSelectAllCommand_And_IsAllChecked_FollowNonePartialAllCycle()
+    {
+        var (roster, _, _, runner) = CreateSut();
+        await using var _ = runner;
+
+        // Empty roster: no-op.
+        roster.ToggleSelectAllCommand.Execute(null);
+        Assert.False(roster.IsAllChecked);
+        Assert.Equal(0, roster.CheckedCount);
+
+        var bot1 = MakeOwnedEntity(1);
+        var bot2 = MakeOwnedEntity(2);
+        var bot3 = MakeOwnedEntity(3);
+        roster.OwnedEntities.Add(bot1);
+        roster.OwnedEntities.Add(bot2);
+        roster.OwnedEntities.Add(bot3);
+
+        Assert.False(roster.IsAllChecked);
+        Assert.Equal(0, roster.CheckedCount);
+
+        // None -> All
+        roster.ToggleSelectAllCommand.Execute(null);
+        Assert.True(roster.IsAllChecked);
+        Assert.Equal(3, roster.CheckedCount);
+        Assert.All(roster.OwnedEntities, e => Assert.True(e.IsChecked));
+
+        // All -> None
+        roster.ToggleSelectAllCommand.Execute(null);
+        Assert.False(roster.IsAllChecked);
+        Assert.Equal(0, roster.CheckedCount);
+        Assert.All(roster.OwnedEntities, e => Assert.False(e.IsChecked));
+
+        // Partial -> All
+        bot2.IsChecked = true;
+        roster.RefreshBulkSelectionCommand.Execute(null);
+        Assert.Null(roster.IsAllChecked);
+        Assert.Equal(1, roster.CheckedCount);
+
+        roster.ToggleSelectAllCommand.Execute(null);
+        Assert.True(roster.IsAllChecked);
+        Assert.Equal(3, roster.CheckedCount);
+        Assert.All(roster.OwnedEntities, e => Assert.True(e.IsChecked));
+    }
+
+    [Fact]
+    public async Task PauseSelectedCommand_PausesOnlyCheckedActiveBots_AndKeepsChecked()
+    {
+        var registry = new StrategyRegistry(
+        [
+            new StrategyDescriptor("skip", "Skip", "Test", () => new StubStrategy((e, _) => new SkipDecision(e.Id)))
+        ]);
+
+        var (roster, _, connection, runner) = CreateSut(registry: registry);
+        await using var _ = runner;
+        runner.Reset(LocalPlayerId);
+
+        var checkedActive = MakeOwnedEntity(1, EntityControlMode.Bot, strategyId: "skip");
+        var uncheckedActive = MakeOwnedEntity(2, EntityControlMode.Bot, strategyId: "skip");
+        var checkedPaused = MakeOwnedEntity(3, EntityControlMode.Paused, strategyId: "skip", lastFaultMessage: "keep fault");
+        checkedActive.IsChecked = true;
+        checkedPaused.IsChecked = true;
+        roster.OwnedEntities.Add(checkedActive);
+        roster.OwnedEntities.Add(uncheckedActive);
+        roster.OwnedEntities.Add(checkedPaused);
+        roster.SetEntityStrategy(checkedActive, "skip");
+        roster.SetEntityStrategy(uncheckedActive, "skip");
+
+        roster.PauseSelectedCommand.Execute(null);
+
+        Assert.Equal(EntityControlMode.Paused, checkedActive.ControlMode);
+        Assert.True(checkedActive.IsChecked);
+        Assert.Equal(EntityControlMode.Paused, checkedPaused.ControlMode);
+        Assert.Equal("keep fault", checkedPaused.LastFaultMessage);
+        Assert.True(checkedPaused.IsChecked);
+        Assert.Equal(EntityControlMode.Bot, uncheckedActive.ControlMode);
+        Assert.False(uncheckedActive.IsChecked);
+
+        connection.PublishTick(new GridSnapshot(32, 32,
+        [
+            MakeSnapshotEntity(1, 1, 1),
+            MakeSnapshotEntity(2, 2, 2),
+            MakeSnapshotEntity(3, 3, 3)
+        ]));
+        await connection.WaitForCommandCountAsync(1);
+
+        var command = Assert.Single(connection.Commands);
+        Assert.Equal(("Skip", 2, (Direction?)null), command);
+    }
+
+    [Fact]
+    public async Task ResumeSelectedCommand_ResumesCheckedPausedAndFaultedBots_LeavesUncheckedUntouched_AndKeepsChecked()
+    {
+        var registry = new StrategyRegistry(
+        [
+            new StrategyDescriptor("skip", "Skip", "Test", () => new StubStrategy((e, _) => new SkipDecision(e.Id)))
+        ]);
+
+        var (roster, _, connection, runner) = CreateSut(registry: registry);
+        await using var _ = runner;
+        runner.Reset(LocalPlayerId);
+
+        var checkedPaused = MakeOwnedEntity(1, EntityControlMode.Paused, strategyId: "skip");
+        var checkedFaulted = MakeOwnedEntity(2, EntityControlMode.Paused, strategyId: "skip", lastFaultMessage: "boom");
+        var uncheckedPaused = MakeOwnedEntity(3, EntityControlMode.Paused, strategyId: "skip", lastFaultMessage: "still faulted");
+        checkedPaused.IsChecked = true;
+        checkedFaulted.IsChecked = true;
+        roster.OwnedEntities.Add(checkedPaused);
+        roster.OwnedEntities.Add(checkedFaulted);
+        roster.OwnedEntities.Add(uncheckedPaused);
+
+        roster.ResumeSelectedCommand.Execute(null);
+
+        Assert.Equal(EntityControlMode.Bot, checkedPaused.ControlMode);
+        Assert.True(checkedPaused.IsChecked);
+        Assert.Equal(EntityControlMode.Bot, checkedFaulted.ControlMode);
+        Assert.Null(checkedFaulted.LastFaultMessage);
+        Assert.True(checkedFaulted.IsChecked);
+        Assert.Equal(EntityControlMode.Paused, uncheckedPaused.ControlMode);
+        Assert.Equal("still faulted", uncheckedPaused.LastFaultMessage);
+        Assert.False(uncheckedPaused.IsChecked);
+
+        connection.PublishTick(new GridSnapshot(32, 32,
+        [
+            MakeSnapshotEntity(1, 1, 1),
+            MakeSnapshotEntity(2, 2, 2),
+            MakeSnapshotEntity(3, 3, 3)
+        ]));
+        await connection.WaitForCommandCountAsync(2);
+
+        Assert.Equal([1, 2], connection.Commands.Select(c => c.EntityId).OrderBy(id => id).ToArray());
+    }
+
+    [Fact]
+    public async Task RemovingCheckedEntity_And_ClearForLogout_ResetSelectionAndDisableBulkCommands()
+    {
+        var (roster, _, _, runner) = CreateSut();
+        await using var _ = runner;
+
+        var bot1 = MakeOwnedEntity(1, EntityControlMode.Bot);
+        var bot2 = MakeOwnedEntity(2, EntityControlMode.Paused);
+        bot1.IsChecked = true;
+        roster.OwnedEntities.Add(bot1);
+        roster.OwnedEntities.Add(bot2);
+
+        Assert.Equal(1, roster.CheckedCount);
+        Assert.Null(roster.IsAllChecked);
+        Assert.True(roster.ApplyBulkStrategyCommand.CanExecute(null));
+        Assert.True(roster.PauseSelectedCommand.CanExecute(null));
+
+        roster.OwnedEntities.Remove(bot1);
+
+        Assert.Equal(0, roster.CheckedCount);
+        Assert.False(roster.IsAllChecked);
+        Assert.False(roster.ApplyBulkStrategyCommand.CanExecute(null));
+        Assert.False(roster.PauseSelectedCommand.CanExecute(null));
+        Assert.False(roster.ResumeSelectedCommand.CanExecute(null));
+
+        bot2.IsChecked = true;
+        roster.RefreshBulkSelectionCommand.Execute(null);
+        Assert.Equal(1, roster.CheckedCount);
+        Assert.True(roster.IsAllChecked);
+        Assert.True(roster.ResumeSelectedCommand.CanExecute(null));
+
+        roster.ClearForLogout();
+
+        Assert.False(roster.HasOwnedEntities);
+        Assert.Equal(0, roster.CheckedCount);
+        Assert.False(roster.IsAllChecked);
+        Assert.False(roster.ApplyBulkStrategyCommand.CanExecute(null));
+        Assert.False(roster.PauseSelectedCommand.CanExecute(null));
+        Assert.False(roster.ResumeSelectedCommand.CanExecute(null));
     }
 }

@@ -9,7 +9,8 @@ public enum EventFeedCategory
     Info,
     Kill,
     Match,
-    Warning
+    Warning,
+    Cancelled
 }
 
 /// <summary>

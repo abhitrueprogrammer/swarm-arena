@@ -55,6 +55,9 @@
                         <DataTrigger Binding="{Binding Category}" Value="Warning">
                             <Setter TargetName="Message" Property="Foreground" Value="#B45309"/>
                         </DataTrigger>
+                        <DataTrigger Binding="{Binding Category}" Value="Cancelled">
+                            <Setter TargetName="Message" Property="Foreground" Value="#B45309"/>
+                        </DataTrigger>
                     </DataTemplate.Triggers>
                 </DataTemplate>
             </ListBox.ItemTemplate>
