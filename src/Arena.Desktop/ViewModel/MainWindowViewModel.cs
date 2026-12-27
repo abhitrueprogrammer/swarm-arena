@@ -2,7 +2,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System;
-using System.Windows;
 
 namespace Arena.Desktop.ViewModel
 {
@@ -67,17 +66,7 @@ namespace Arena.Desktop.ViewModel
 
         private void HandleConnectionStateChanged(ConnectionState newState)
         {
-            var dispatcher = Application.Current?.Dispatcher;
-            if (dispatcher is null || dispatcher.CheckAccess())
-            {
-                ConnectionState = newState;
-                return;
-            }
-
-            if (!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
-            {
-                dispatcher.BeginInvoke(() => ConnectionState = newState);
-            }
+            UiDispatcher.Dispatch(() => ConnectionState = newState);
         }
         public void ResetArenaState()
         {

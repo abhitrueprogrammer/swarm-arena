@@ -1,6 +1,6 @@
-using System.Windows;
 using Arena.Contracts;
 using Arena.Desktop.Models;
+using Arena.Desktop.Services;
 using Arena.Desktop.ViewModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -47,17 +47,7 @@ namespace Arena.Desktop.ViewModel
                     .ToArray();
             }
 
-            var dispatcher = Application.Current?.Dispatcher;
-            if (dispatcher is null || dispatcher.CheckAccess())
-            {
-                ApplyLeaderboard();
-                return;
-            }
-
-            if (!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
-            {
-                dispatcher.BeginInvoke(ApplyLeaderboard);
-            }
+            UiDispatcher.Dispatch(ApplyLeaderboard);
         }
         private void OnTickReceived(GridSnapshot? grid, IReadOnlyList<Event> events, IReadOnlyDictionary<int, TrackedEntity> trackedEntities)
         {

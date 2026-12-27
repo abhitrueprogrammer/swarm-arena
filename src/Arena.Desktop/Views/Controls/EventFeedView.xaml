@@ -1,0 +1,63 @@
+<UserControl x:Class="Arena.Desktop.Views.Controls.EventFeedView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="White">
+    <UserControl.Resources>
+        <Style x:Key="Chip" TargetType="RadioButton"
+               BasedOn="{StaticResource {x:Type ToggleButton}}">
+            <Setter Property="GroupName" Value="FeedFilter"/>
+            <Setter Property="Padding" Value="8,3"/>
+            <Setter Property="Margin" Value="0,0,4,4"/>
+        </Style>
+    </UserControl.Resources>
+
+    <DockPanel Margin="8">
+        <WrapPanel DockPanel.Dock="Top">
+            <RadioButton Style="{StaticResource Chip}" Content="All" IsChecked="True"
+                         ToolTip="All events"
+                         Command="{Binding SetFilterCommand}" CommandParameter="All"/>
+            <RadioButton Style="{StaticResource Chip}" Content="Mine"
+                         ToolTip="Events involving your player or bots"
+                         Command="{Binding SetFilterCommand}" CommandParameter="Mine"/>
+            <RadioButton Style="{StaticResource Chip}" Content="Kills"
+                         ToolTip="Kills &amp; Matches"
+                         Command="{Binding SetFilterCommand}" CommandParameter="KillsAndMatches"/>
+            <RadioButton Style="{StaticResource Chip}" Content="Warnings"
+                         ToolTip="Warnings / Cancelled"
+                         Command="{Binding SetFilterCommand}" CommandParameter="Warnings"/>
+        </WrapPanel>
+
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0" LastChildFill="False">
+            <CheckBox DockPanel.Dock="Left" Content="Auto-scroll" VerticalAlignment="Center"
+                      IsChecked="{Binding AutoScroll}"/>
+            <Button DockPanel.Dock="Right" Content="Clear" Padding="12,3"
+                    Command="{Binding ClearCommand}"/>
+        </DockPanel>
+
+        <ListBox x:Name="FeedList"
+                 ItemsSource="{Binding FilteredItems}"
+                 VirtualizingPanel.IsVirtualizing="True"
+                 VirtualizingPanel.VirtualizationMode="Recycling"
+                 VirtualizingPanel.ScrollUnit="Pixel"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Left" Width="42" Margin="0,0,6,0"
+                                   TextAlignment="Right" FontFamily="Consolas" Opacity="0.6"
+                                   Text="{Binding Tick, StringFormat='#{0}'}"/>
+                        <TextBlock x:Name="Message" Text="{Binding Text}" TextWrapping="Wrap"/>
+                    </DockPanel>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsMine}" Value="True">
+                            <Setter TargetName="Message" Property="FontWeight" Value="SemiBold"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Category}" Value="Warning">
+                            <Setter TargetName="Message" Property="Foreground" Value="#B45309"/>
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</UserControl>

@@ -32,7 +32,7 @@
      - `EntityRespawned(Tick, EntityId, X, Y)`
      - `ActionCancelled(Tick, EntityId, CommandType, Reason)`
      - `ReceiveMessage(string message)` and `BotRunnerService` strategy fault messages.
-   - Category filter tabs/chips: `All`, `Mine` (involves `LocalPlayerId` or owned `EntityId`), `Kills & Matches`, `Warnings / Cancelled`.
+   - Category filter tabs/chips: `All`, `Mine` (involves `LocalPlayerId` or owned `EntityId`), `Kills & Matches`, `Warnings / Cancelled` (ICollectionView).
    - Auto-scroll toggle + `Clear` button.
 
 3. **Transient Visual Effects in `ArenaGridCanvas`**
@@ -47,6 +47,16 @@
    - `LeaderboardViewModelTests`: grouping/sorting matches `ArenaObject.GetWinner()` tie-breakers; `OnLeaderboard` updates Global Top 5.
    - `EventFeedViewModelTests`: ring buffer never exceeds 300 entries; `Mine`, `Kills & Matches`, and `Warnings` filters match expected events.
 
+5. **Match-End Countdown Timer**
+   - Compute remaining time directly from `GridSnapshot.Tick` in each tick response (no extra client `DispatcherTimer` needed; matches the server clock and handles reconnects automatically):
+     - Constants matching server defaults: `MatchDurationTicks = 6000` (`src/Arena.Core/Arena.cs`) and `TicksPerSecond = 20.0` (matching `OwnedEntityState.UpdateRespawnCounter`).
+     - `remainingTicks = Math.Max(0, MatchDurationTicks - grid.Tick)`
+     - `remainingSeconds = remainingTicks / TicksPerSecond` (formatted as `mm:ss`, e.g., `05:00` → `00:00`).
+   - Update on every drained tick where `grid is not null`, and reset/clear on `MatchEnded` and logout (`ClearForLogout()` / `ResetArenaState()`).
+   - Display in `LeaderboardView.xaml` (e.g., in the `Current Match` header) and/or the `MainWindow.xaml` top bar next to `Arena.MatchId`.
+   - Note: `MatchStarted` and `GridSnapshot` do not currently include `matchDurationTicks`, so the client defaults to `6000`; expose it from the server later if non-default match durations are used.
+   - Add unit tests verifying tick-driven countdown math (`Tick = 0` → `05:00`, mid-match, clamped at `00:00` when `Tick >= MatchDurationTicks`) and reset on `MatchEnded` / logout.
+
 ## Verification
-- `dotnet test tests/Arena.Desktop.Tests` passes leaderboard and event feed tests.
-- Run full match or short-tick test match against `Arena.Server` + `Arena.Bot.Worker`: verify Global Top 5 updates every 2s, Match Standings update live, hit/kill/spawn/cancelled events appear with filters working, transient FX fade cleanly, and memory stays flat across a full 6000-tick match + reset.
+- `dotnet test tests/Arena.Desktop.Tests` passes leaderboard, event feed, and countdown timer tests.
+- Run full match or short-tick test match against `Arena.Server` + `Arena.Bot.Worker`: verify Global Top 5 updates every 2s, Match Standings update live, the match-end countdown tracks `GridSnapshot.Tick` down to `00:00` and resets on the next match, hit/kill/spawn/cancelled events appear with filters working, transient FX fade cleanly, and memory stays flat across a full 6000-tick match + reset.

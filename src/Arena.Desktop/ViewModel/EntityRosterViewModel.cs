@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Windows;
 using Arena.Contracts;
 using Arena.Desktop.Models;
 using Arena.Desktop.Services;
@@ -161,18 +160,7 @@ namespace Arena.Desktop.ViewModel
                 }
             }
 
-            // background thread does smth so we ask the dispatcher to tell ui to do what it says when it gets to it
-            var dispatcher = Application.Current?.Dispatcher;
-            if (dispatcher is null || dispatcher.CheckAccess())
-            {
-                ApplyFault();
-                return;
-            }
-
-            if (!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
-            {
-                dispatcher.BeginInvoke(ApplyFault);
-            }
+            UiDispatcher.Dispatch(ApplyFault);
         }
 
 
@@ -290,17 +278,7 @@ namespace Arena.Desktop.ViewModel
                 NotifySpawnCommandsCanExecuteChanged();
             }
 
-            var dispatcher = Application.Current?.Dispatcher;
-            if (dispatcher is null || dispatcher.CheckAccess())
-            {
-                ApplyStateChange();
-                return;
-            }
-
-            if (!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
-            {
-                dispatcher.BeginInvoke(ApplyStateChange);
-            }
+            UiDispatcher.Dispatch(ApplyStateChange);
         }
 
         private void NotifySpawnCommandsCanExecuteChanged()
