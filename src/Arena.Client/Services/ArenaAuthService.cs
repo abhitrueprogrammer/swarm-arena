@@ -28,7 +28,7 @@ public class ArenaAuthService(HttpClient httpClient, ILogger<ArenaAuthService> l
     }
     public async Task RegisterAsync(string serverUrl, string email, string password, CancellationToken ct)
     {
-        _serverUrl = serverUrl;
+        serverUrl = serverUrl.TrimEnd('/');
         using var resp = await httpClient.PostAsJsonAsync($"{serverUrl}/register", new RegisterRequest(email, password), ct);
         if (resp.StatusCode == HttpStatusCode.Conflict)
             throw new InvalidOperationException($"Email '{email}' is already registered.");
@@ -70,7 +70,7 @@ public class ArenaAuthService(HttpClient httpClient, ILogger<ArenaAuthService> l
     }
     async public Task<bool> PingAsync(string serverUrl, CancellationToken ct = default)
     {
-        _serverUrl = serverUrl;
+        serverUrl = serverUrl.TrimEnd('/');
         using var req = new HttpRequestMessage(HttpMethod.Get, $"{serverUrl}/ping");
         using var resp = await httpClient.SendAsync(req, ct);
         return resp.IsSuccessStatusCode;
@@ -103,7 +103,7 @@ public class ArenaAuthService(HttpClient httpClient, ILogger<ArenaAuthService> l
             throw new InvalidOperationException("No refresh token available. Please log in again.");
         }
 
-        var serverUrl = _serverUrl?.TrimEnd('/')
+        var serverUrl = _serverUrl
             ?? throw new InvalidOperationException("Server URL is not set.");
 
         using var resp = await httpClient.PostAsJsonAsync(
@@ -123,8 +123,8 @@ public class ArenaAuthService(HttpClient httpClient, ILogger<ArenaAuthService> l
 
     async public Task<AuthSession> LoginAsync(string serverUrl, string email, string password, CancellationToken ct = default)
     {
+        serverUrl = serverUrl.TrimEnd('/');
         using var resp = await httpClient.PostAsJsonAsync($"{serverUrl}/login", new { email, password }, ct);
-        _serverUrl = serverUrl;
         if (resp.StatusCode == HttpStatusCode.Locked)
             throw new HttpRequestException(
                 "Account is locked out. Please try again later.",
@@ -145,8 +145,18 @@ public class ArenaAuthService(HttpClient httpClient, ILogger<ArenaAuthService> l
             catch (JsonException) { }
         }
         await EnsureSuccessAsync(resp, "Login", ct);
-        _session = await ReadSessionAsync(resp, "/login", ct);
-        return _session;
+        var session = await ReadSessionAsync(resp, "/login", ct);
+        await _refreshLock.WaitAsync(ct);
+        try
+        {
+            _serverUrl = serverUrl;
+            _session = session;
+            return session;
+        }
+        finally
+        {
+            _refreshLock.Release();
+        }
     }
 
     public async Task<string?> GetAccessTokenAsync(CancellationToken ct = default)
@@ -180,15 +190,17 @@ public class ArenaAuthService(HttpClient httpClient, ILogger<ArenaAuthService> l
     }
 
     async public Task<(string Username, int PlayerId)> GetMeAsync(CancellationToken ct = default)
-        {
-            using var req = new HttpRequestMessage(HttpMethod.Get, $"{_serverUrl}/me");
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _session?.AccessToken ?? string.Empty);
-            using var resp = await httpClient.SendAsync(req, ct);
-            await EnsureSuccessAsync(resp, "GetMe", ct);
-            var me = await resp.Content.ReadFromJsonAsync<MeResponse>(ct);
-            if (me is null || me.PlayerId <= 0)
-                throw new InvalidOperationException("Server did not return a valid positive PlayerId from /me.");
-            return new(me.Username ?? string.Empty, me.PlayerId);
-        }
+    {
+        var token = await GetAccessTokenAsync(ct);
+        var serverUrl = _serverUrl ?? throw new InvalidOperationException("Server URL is not set.");
+        using var req = new HttpRequestMessage(HttpMethod.Get, $"{serverUrl}/me");
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token ?? string.Empty);
+        using var resp = await httpClient.SendAsync(req, ct);
+        await EnsureSuccessAsync(resp, "GetMe", ct);
+        var me = await resp.Content.ReadFromJsonAsync<MeResponse>(ct);
+        if (me is null || me.PlayerId <= 0)
+            throw new InvalidOperationException("Server did not return a valid positive PlayerId from /me.");
+        return new(me.Username ?? string.Empty, me.PlayerId);
+    }
     }
 

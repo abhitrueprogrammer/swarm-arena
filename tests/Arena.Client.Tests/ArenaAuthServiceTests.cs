@@ -289,22 +289,37 @@ public sealed class ArenaAuthServiceTests
     }
 
     [Fact]
-    public async Task GetAccessTokenAsync_ExpiredSession_ThrowsInvalidOperationException()
+    public async Task GetAccessTokenAsync_ExpiringSession_RefreshesTokensAndReusesNewToken()
     {
-        var handler = new StubHttpMessageHandler((_, _) =>
-            Task.FromResult(JsonResponse(
+        var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            if (req.RequestUri?.AbsolutePath == "/login")
+            {
+                return Task.FromResult(JsonResponse(
+                    HttpStatusCode.OK,
+                    """{"accessToken":"acc-123","refreshToken":"ref-456","expiresIn":30}"""));
+            }
+
+            return Task.FromResult(JsonResponse(
                 HttpStatusCode.OK,
-                """{"accessToken":"acc-123","refreshToken":"ref-456","expiresIn":-10}""")));
+                """{"accessToken":"acc-new","refreshToken":"ref-new","expiresIn":3600}"""));
+        });
         var sut = CreateService(handler, out var client);
         using var _ = client;
 
-        var session = await sut.LoginAsync("http://localhost:5000", "u@arena.test", "Pass123!", CancellationToken.None);
-        Assert.True(session.IsExpired);
+        await sut.LoginAsync("http://localhost:5000", "u@arena.test", "Pass123!", CancellationToken.None);
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            sut.GetAccessTokenAsync(CancellationToken.None));
+        var refreshed = await sut.GetAccessTokenAsync(CancellationToken.None);
+        var cached = await sut.GetAccessTokenAsync(CancellationToken.None);
 
-        Assert.Contains("expired", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("acc-new", refreshed);
+        Assert.Equal("acc-new", cached);
+        Assert.Equal(2, handler.Requests.Count);
+        var refreshReq = handler.Requests[1];
+        Assert.Equal(HttpMethod.Post, refreshReq.Method);
+        Assert.Equal("http://localhost:5000/refresh", refreshReq.RequestUri?.ToString());
+        using var doc = JsonDocument.Parse(refreshReq.Body!);
+        Assert.Equal("ref-456", doc.RootElement.GetProperty("refreshToken").GetString());
     }
 
     [Fact]
@@ -428,7 +443,7 @@ public sealed class ArenaAuthServiceTests
         using var _ = client;
 
         await sut.LoginAsync("http://localhost:5000", "u@arena.test", "Pass123!", CancellationToken.None);
-        sut.Logout();
+        await sut.LogoutAsync();
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             sut.GetAccessTokenAsync(CancellationToken.None));

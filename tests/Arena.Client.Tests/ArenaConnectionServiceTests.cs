@@ -13,7 +13,7 @@ public sealed class ArenaConnectionServiceTests
             Task.FromResult(new AuthSession("token", "refresh", DateTimeOffset.UtcNow.AddHours(1)));
         public Task<string?> GetAccessTokenAsync(CancellationToken ct = default) => Task.FromResult<string?>("token");
         public Task<(string Username, int PlayerId)> GetMeAsync(CancellationToken ct = default) => Task.FromResult(("user", 1));
-        public void Logout() { }
+        public Task LogoutAsync(CancellationToken ct = default) => Task.CompletedTask;
     }
 
     private static ArenaConnectionService CreateService() =>

@@ -61,7 +61,6 @@ namespace Arena.Desktop.ViewModel
         private async Task Submit(string password, CancellationToken ct)
         {
             ErrorMessage = "";
-            IsBusy = true;
             if (string.IsNullOrWhiteSpace(password))
             {
                 ErrorMessage = "Password cannot be empty.";
@@ -72,6 +71,7 @@ namespace Arena.Desktop.ViewModel
                 ErrorMessage = $"Password must be at least {passwordLength} characters long.";
                 return;
             }
+            IsBusy = true;
 
             if (IsRegisterMode)
             {
@@ -83,6 +83,7 @@ namespace Arena.Desktop.ViewModel
                 catch (Exception ex)
                 {
                     ErrorMessage = $"Error registering user: {ex.Message}";
+                    IsBusy = false;
                     return;
                 }
             }
