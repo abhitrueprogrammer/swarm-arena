@@ -176,6 +176,7 @@ public partial class EventFeedViewModel : ObservableObject, IDisposable
                 EntityHitEvent eh => eh.AttackerPlayerId == localPlayerId || eh.VictimPlayerId == localPlayerId,
                 EntityDeathEvent ed => ed.VictimPlayerId == localPlayerId || ed.KillerPlayerIds.Contains(localPlayerId),
                 EntityRespawned er => trackedEntities.TryGetValue(er.EntityId, out var entity) && entity.PlayerId == localPlayerId,
+                ActionCancelled ac => trackedEntities.TryGetValue(ac.EntityId, out var entity) && entity.PlayerId == localPlayerId,
                 _ => false
             });
     }

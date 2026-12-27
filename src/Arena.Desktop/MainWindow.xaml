@@ -175,7 +175,8 @@
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
-<viewControls:LeaderboardView Grid.Row="0" DataContext="{Binding Leaderboard}" />               <Border Grid.Row="1"/>
+                <viewControls:LeaderboardView Grid.Row="0" DataContext="{Binding Leaderboard}" />
+                <viewControls:EventFeedView Grid.Row="1" DataContext="{Binding EventFeed}" />
             </Grid>
         </Grid>
 

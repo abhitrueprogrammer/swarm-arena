@@ -1,6 +1,7 @@
 using System.Collections.Specialized;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using Arena.Desktop.ViewModel;
 
 namespace Arena.Desktop.Views.Controls;
@@ -47,9 +48,15 @@ public partial class EventFeedView : UserControl
     /// </summary>
     private void ScrollToLatest()
     {
-        if (FeedList.Items.Count > 0)
+        if (FeedList.Items.Count > 0 && DataContext is EventFeedViewModel vm && vm.AutoScroll)
         {
-            FeedList.ScrollIntoView(FeedList.Items[FeedList.Items.Count - 1]);
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+            {
+                if (FeedList.Items.Count > 0 && vm.AutoScroll)
+                {
+                    FeedList.ScrollIntoView(FeedList.Items[^1]);
+                }
+            });
         }
     }
 }

@@ -15,7 +15,7 @@ namespace Arena.Desktop.ViewModel
 
         public LeaderboardViewModel Leaderboard { get; }
         public EntityRosterViewModel Roster { get; }
-
+        public EventFeedViewModel EventFeed { get; }
 
         [ObservableProperty]
         ConnectionState connectionState = ConnectionState.Disconnected;
@@ -32,6 +32,7 @@ namespace Arena.Desktop.ViewModel
             ArenaViewModel arena,
             EntityRosterViewModel roster,
             LeaderboardViewModel leaderboard,
+            EventFeedViewModel eventFeed,
             IArenaConnectionService arenaService,
             BotRunnerService botRunnerService,
             IArenaAuthService authService)
@@ -45,6 +46,7 @@ namespace Arena.Desktop.ViewModel
             Arena = arena;
             Leaderboard = leaderboard;
             Roster = roster;
+            EventFeed = eventFeed;
             _arenaService = arenaService;
             _authService = authService;
             _botRunnerService = botRunnerService;

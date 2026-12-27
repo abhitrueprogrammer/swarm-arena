@@ -16,9 +16,12 @@ namespace Arena.Desktop;
 /// </summary>
 public partial class App : Application
 {
+    private int _crashReported; // needed to avoid multiple crash reports in case of cascading failures 
+
     private readonly ServiceProvider _serviceProvider;
     public App()
     {
+        RegisterGlobalExceptionHandlers();
         var services = new ServiceCollection();
         ConfigureServices(services);
         _serviceProvider = services.BuildServiceProvider();
@@ -30,6 +33,7 @@ public partial class App : Application
         services.AddSingleton<ArenaViewModel>();
         services.AddSingleton<EntityRosterViewModel>();
         services.AddSingleton<LeaderboardViewModel>();
+        services.AddSingleton<EventFeedViewModel>();
         services.AddSingleton(new StrategyRegistry(
         [
             new StrategyDescriptor("hunter", "Hunter", "BuiltIn", () => new HunterStrategy()),
@@ -50,10 +54,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        DispatcherUnhandledException += (sender, args) =>
-        {
-            MessageBox.Show($"An unhandled exception occurred: {args.Exception.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-        };
+
         // Handle and log unhandled exceptions
         var mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
         MainWindow = mainWindow;
@@ -64,6 +65,54 @@ public partial class App : Application
     {
         await _serviceProvider.DisposeAsync();
         base.OnExit(e);
+    }
+    private void RegisterGlobalExceptionHandlers()
+    {
+        // 1. Unhandled exceptions on the WPF UI thread
+        DispatcherUnhandledException += (_, args) =>
+        {
+            // args.Handled = true; add this if don't want exception in event viewer 
+            if (Interlocked.Exchange(ref _crashReported, 1) == 1)
+            {
+                return;
+            }
+
+            ReportCrash("DispatcherUnhandledException", args.Exception);
+
+            // For fatal UI/state corruption (like ItemContainerGenerator errors),
+            // shut down cleanly instead of continuing in a broken state.
+            if (!Dispatcher.HasShutdownStarted)
+            {
+                Shutdown(1);
+            }
+        };
+
+        // 2. Unhandled exceptions on non-UI threads (e.g. ThreadPool, raw Thread)
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            if (Interlocked.Exchange(ref _crashReported, 1) == 1)
+            {
+                return;
+            }
+
+            ReportCrash("AppDomain.UnhandledException", args.ExceptionObject as Exception);
+        };
+    }
+
+    private static void ReportCrash(string source, Exception? ex)
+    {
+        var message = ex is null
+            ? "An unknown fatal error occurred."
+            : $"{source}:\n\n{ex.Message}";
+
+        try
+        {
+            MessageBox.Show(message, "Arena.Desktop Crash", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        catch
+        {
+            // Swallow UI failures so we don't mask the original crash.
+        }
     }
 }
 

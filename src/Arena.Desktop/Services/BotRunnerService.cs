@@ -122,7 +122,7 @@ public sealed class BotRunnerService : IAsyncDisposable
     public void SetStrategy(int entityId, string strategyId)
     {
         ArgumentNullException.ThrowIfNull(strategyId);
-        if (entityId <= 0) throw new ArgumentOutOfRangeException(nameof(entityId));
+        if (entityId < 0) throw new ArgumentOutOfRangeException(nameof(entityId));
         var entityStrategy = _strategyRegistry.CreateInstance(strategyId);
         var entityOrchestrator = _entityOrchestrator;
         if (entityOrchestrator == null)

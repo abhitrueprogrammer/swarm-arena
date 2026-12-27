@@ -8,7 +8,7 @@ description: >-
 
 # Fix WPF CS7069 Errors
 
-Clears stale WPF intermediate build artifacts (`obj/` and `*_wpftmp*` files) left behind by interrupted or failed WPF builds, then restores and rebuilds the WPF projects.
+Clears stale WPF build artifacts (`bin/`, `obj/`, `*_wpftmp*` files, and stale C# Dev Kit `.lscache` entries), then restores and rebuilds the WPF projects. Do **not** run `dotnet test`.
 
 ## Affected Projects
 
@@ -31,20 +31,34 @@ Run in Windows PowerShell from the repository root (`D:\git\sexy_sexy_arena`).
      Select-Object -ExpandProperty FullName
    ```
 
-2. **Delete the `obj` directories for the WPF projects**:
+2. **Delete `obj` and `bin` directories for the WPF projects, plus stale `.lscache` entries**:
 
    ```powershell
-   $targets = @('src\Arena.Desktop\obj', 'tests\Arena.Desktop.Tests\obj')
+   $targets = @(
+       'src\Arena.Desktop\obj',
+       'src\Arena.Desktop\bin',
+       'tests\Arena.Desktop.Tests\obj',
+       'tests\Arena.Desktop.Tests\bin'
+   )
    foreach ($t in $targets) {
        if (Test-Path $t) {
            Remove-Item -Path $t -Recurse -Force
        }
    }
+
+   $pd = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet-projectdata'
+   if (Test-Path $pd) {
+       Get-ChildItem $pd -Recurse -File | Where-Object { $_.Length -lt 5000000 } | ForEach-Object {
+           if (Select-String -Path $_.FullName -Pattern 'project=Arena\.Desktop(_.*_wpftmp)?\.csproj|project=Arena\.Desktop\.Tests\.csproj' -Quiet -ErrorAction SilentlyContinue) {
+               Remove-Item -Path $_.FullName -Force
+           }
+       }
+   }
    ```
 
-   If step 1 found additional `<UseWPF>true</UseWPF>` projects, delete their `obj` directories as well.
+   If step 1 found additional `<UseWPF>true</UseWPF>` projects, delete their `obj` and `bin` directories (and matching `.lscache` entries) as well.
 
-3. **Restore and rebuild the WPF projects**:
+3. **Restore and rebuild the WPF projects (do not run tests)**:
 
    ```powershell
    dotnet build src\Arena.Desktop\Arena.Desktop.csproj --no-incremental
@@ -55,11 +69,11 @@ Run in Windows PowerShell from the repository root (`D:\git\sexy_sexy_arena`).
    }
    ```
 
-   Do **not** edit source files to fix unrelated compile errors unless explicitly asked (per `Agent.md`).
+   Do **not** run `dotnet test`, and do **not** edit source files to fix unrelated compile errors unless explicitly asked (per `Agent.md`).
 
-4. **Clean up leftover `*_wpftmp*` files if the build failed**:
+4. **Clean up leftover `*_wpftmp*` files after the build**:
 
-   When a WPF build fails on a compile error, MSBuild leaves new `*_wpftmp*` files behind in `obj/`. Remove only those files so the freshly restored NuGet files (`project.assets.json`, `*.nuget.*`) stay intact:
+   MSBuild can leave `*_wpftmp*` files behind in `obj/` even when a WPF build succeeds (and always leaves them on failure). Remove only those files so the freshly restored NuGet files (`project.assets.json`, `*.nuget.*`) stay intact:
 
    ```powershell
    Get-ChildItem -Recurse -Filter '*wpftmp*' -Force | Remove-Item -Force
@@ -74,5 +88,5 @@ Run in Windows PowerShell from the repository root (`D:\git\sexy_sexy_arena`).
   (Get-ChildItem -Recurse -Filter '*wpftmp*' -Force).Count
   ```
 
-- If the build failed on unrelated errors (e.g., syntax errors in `.xaml.cs`), report them to the user and note that the `obj/` cleanup and restore still completed.
-- Ask the user to verify in their editor that the `CS7069` diagnostic is cleared.
+- If the build failed on unrelated errors (e.g., syntax errors in `.xaml.cs`), report them to the user and note that the `bin/`/`obj/` cleanup and restore still completed.
+- Ask the user to verify in their editor (reloading the window / restarting the language server if needed) that the `CS7069` diagnostic is cleared.
