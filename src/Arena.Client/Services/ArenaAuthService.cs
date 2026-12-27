@@ -15,54 +15,16 @@ public class ArenaAuthService(HttpClient httpClient, ILogger<ArenaAuthService> l
     private sealed record MeResponse(string? Username, int PlayerId);
     private sealed record ProblemResponse(string? Detail, Dictionary<string, string[]>? Errors);
 
-    private static readonly JsonSerializerOptions ProblemJsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
-
-    private static ProblemResponse? TryParseProblem(string body)
-    {
-        if (string.IsNullOrWhiteSpace(body))
-            return null;
-
-        try
-        {
-            return JsonSerializer.Deserialize<ProblemResponse>(body, ProblemJsonOptions);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-
-    private static string? TryFormatValidationErrors(string body)
-    {
-        var problem = TryParseProblem(body);
-        if (problem?.Errors is not { Count: > 0 })
-            return null;
-
-        var messages = problem.Errors.Values
-            .Where(msgs => msgs is not null)
-            .SelectMany(msgs => msgs)
-            .Where(msg => !string.IsNullOrWhiteSpace(msg))
-            .ToArray();
-
-        return messages.Length > 0 ? string.Join(" ", messages) : null;
-    }
-
-    private static void ThrowRequestFailed(HttpStatusCode statusCode, string action, string body) =>
-        throw new HttpRequestException(
-            $"{action} failed: {(int)statusCode} {statusCode}. Body: {body}",
-            inner: null,
-            statusCode: statusCode);
-
     private static async Task EnsureSuccessAsync(
-    HttpResponseMessage resp, string action, CancellationToken ct)
+        HttpResponseMessage resp, string action, CancellationToken ct)
     {
         if (resp.IsSuccessStatusCode) return;
 
         var body = await resp.Content.ReadAsStringAsync(ct);
-        ThrowRequestFailed(resp.StatusCode, action, body);
+        throw new HttpRequestException(
+            $"{action} failed: {(int)resp.StatusCode} {resp.StatusCode}. Body: {body}",
+            inner: null,
+            statusCode: resp.StatusCode);
     }
     public async Task RegisterAsync(string serverUrl, string email, string password, CancellationToken ct)
     {
@@ -73,10 +35,19 @@ public class ArenaAuthService(HttpClient httpClient, ILogger<ArenaAuthService> l
         if (resp.StatusCode == HttpStatusCode.BadRequest)
         {
             var body = await resp.Content.ReadAsStringAsync(ct);
-            var message = TryFormatValidationErrors(body);
-            if (message is not null)
-                throw new HttpRequestException(message, inner: null, statusCode: resp.StatusCode);
-            ThrowRequestFailed(resp.StatusCode, "Register", body);
+            try
+            {
+                var problem = JsonSerializer.Deserialize<ProblemResponse>(body, JsonSerializerOptions.Web);
+                var joined = problem?.Errors is { Count: > 0 }
+                    ? string.Join(" ", problem.Errors.Values
+                        .Where(e => e is not null)
+                        .SelectMany(e => e)
+                        .Where(e => !string.IsNullOrWhiteSpace(e)))
+                    : "";
+                if (joined.Length > 0)
+                    throw new HttpRequestException(joined, inner: null, statusCode: resp.StatusCode);
+            }
+            catch (JsonException) { }
         }
         await EnsureSuccessAsync(resp, "Register", ct);
     }
@@ -162,13 +133,16 @@ public class ArenaAuthService(HttpClient httpClient, ILogger<ArenaAuthService> l
         if (resp.StatusCode == HttpStatusCode.Unauthorized)
         {
             var body = await resp.Content.ReadAsStringAsync(ct);
-            var detail = TryParseProblem(body)?.Detail;
-            if (string.Equals(detail, "LockedOut", StringComparison.OrdinalIgnoreCase))
-                throw new HttpRequestException(
-                    "Account is locked out. Please try again later.",
-                    inner: null,
-                    statusCode: resp.StatusCode);
-            ThrowRequestFailed(resp.StatusCode, "Login", body);
+            try
+            {
+                var detail = JsonSerializer.Deserialize<ProblemResponse>(body, JsonSerializerOptions.Web)?.Detail;
+                if (string.Equals(detail, "LockedOut", StringComparison.OrdinalIgnoreCase))
+                    throw new HttpRequestException(
+                        "Account is locked out. Please try again later.",
+                        inner: null,
+                        statusCode: resp.StatusCode);
+            }
+            catch (JsonException) { }
         }
         await EnsureSuccessAsync(resp, "Login", ct);
         _session = await ReadSessionAsync(resp, "/login", ct);
