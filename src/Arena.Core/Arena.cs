@@ -11,7 +11,7 @@ public class ArenaObject
     private int _nextEntityId;
     private int _matchId = 0;
 
-    private readonly List<Entity> _entities = new List<Entity>();
+    private readonly Dictionary<int, Entity> _entities = new();
     // entities remember their positions, and the grid is a 2D array of entities. The arena is responsible for processing commands and updating the grid and entities accordingly.
     private int tick = 0;
 
@@ -34,7 +34,7 @@ public class ArenaObject
 
     public int? GetWinner()
     {
-        return _entities
+        return _entities.Values
             .GroupBy(e => e.PlayerId)
             .Select(g => new
             {
@@ -116,7 +116,7 @@ public class ArenaObject
             Mark0HealthEntitiesAsDead();
 
             // Respawns and power-ups
-            foreach (var entity in _entities.Where(e => !e.IsAlive).ToList())
+            foreach (var entity in _entities.Values.Where(e => !e.IsAlive).ToList())
             {
                 if (entity.CanRespawn(tick, RespawnTicks)) // respawn after 60 ticks
                 {
@@ -132,7 +132,7 @@ public class ArenaObject
 
     public void StartMatch()
     {
-        foreach (var entity in _entities)
+        foreach (var entity in _entities.Values.OrderBy(e => e.Id))
         {
             if (!_grid.TryGetRandomFreeCell(_random, out var x, out var y))
             {
@@ -149,7 +149,7 @@ public class ArenaObject
         tick = 0;
 
         _grid.Reset();
-        foreach (var entity in _entities)
+        foreach (var entity in _entities.Values)
         {
             entity.ResetEntityStats();
         }
@@ -164,7 +164,7 @@ public class ArenaObject
     {
         return validMovementCommands.GroupBy(m =>
         {
-            var e = _entities.First(e => e.Id == m.EntityId);
+            var e = _entities[m.EntityId];
             return DirectionExtensions.GetDestinationCoords(e.Position.X, e.Position.Y, m.Direction);
         })
                 .Where(g => g.Count() > 1).SelectMany(g => g).ToHashSet();
@@ -172,8 +172,7 @@ public class ArenaObject
 
     private bool IsValidMovementCommand(MoveCommand command)
     {
-        var entity = _entities.FirstOrDefault(e => e.Id == command.EntityId);
-        if (entity == null)
+        if (!_entities.TryGetValue(command.EntityId, out var entity))
         {
             Emit(new ActionCancelled(tick, command.EntityId, nameof(MoveCommand), "Entity does not exist."));
             return false;
@@ -213,7 +212,7 @@ public class ArenaObject
         switch (command)
         {
             case JoinCommand joinCommand:
-                var ownedEntityCount = _entities.Count(
+                var ownedEntityCount = _entities.Values.Count(
                     entity => entity.PlayerId == joinCommand.PlayerId);
 
                 if (ownedEntityCount >= MaxEntitiesPerPlayer)
@@ -226,9 +225,7 @@ public class ArenaObject
                 AddEntity(newEntity);
                 break;
             case DisconnectCommand disconnectCommand:
-                var entityToRemove = _entities.FirstOrDefault(
-                    entity => entity.Id == disconnectCommand.EntityId);
-                if (entityToRemove != null)
+                if (_entities.TryGetValue(disconnectCommand.EntityId, out var entityToRemove))
                 {
                     if (!entityToRemove.CheckPlayerOwnership(disconnectCommand.PlayerId))
                     {
@@ -244,10 +241,8 @@ public class ArenaObject
     }
     private void ProcessActionCommand(ActionCommand command)
     {
-
-        var entity = _entities.FirstOrDefault(e => e.Id == command.EntityId);
         // Cancel instead of throwing, so one stale command doesn't abort the whole tick
-        if (entity == null)
+        if (!_entities.TryGetValue(command.EntityId, out var entity))
         {
             Emit(new ActionCancelled(tick, command.EntityId, command.GetType().Name, "Entity does not exist."));
             return;
@@ -307,7 +302,7 @@ public class ArenaObject
     }
     private void Mark0HealthEntitiesAsDead()
     {
-        foreach (var entity in _entities.Where(e => e.Health <= 0 && e.IsAlive).ToList())
+        foreach (var entity in _entities.Values.Where(e => e.Health <= 0 && e.IsAlive).ToList())
         {
             _grid.Remove(entity);
             entity.MarkDead(tick);
@@ -348,7 +343,7 @@ public class ArenaObject
         }
 
         _grid.TryPlace(x, y, entity);
-        _entities.Add(entity);
+        _entities.Add(entity.Id, entity);
 
         Emit(new EntityJoined(tick, entity.Id, entity.PlayerId, x, y));
         // Console.WriteLine($"Entity {entity.Id} has joined the arena at ({x}, {y}).");
@@ -357,10 +352,7 @@ public class ArenaObject
     private void RemoveEntity(Entity entity)
     {
         // Remove idempotent, cz it can happen player is already disconnected or entity is already dead
-        if (_entities.Contains(entity))
-        {
-            _entities.Remove(entity);
-        }
+        _entities.Remove(entity.Id);
         if (_grid.Contains(entity))
         {
             _grid.Remove(entity);

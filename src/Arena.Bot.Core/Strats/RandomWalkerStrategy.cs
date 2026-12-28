@@ -3,7 +3,6 @@ using Arena.Contracts;
 
 public class RandomWalkerStrategy : IEntityStrategy
 {
-    private static readonly Random _random = new();
 
     public BotDecision Decide(EntitySnapshot entity, EntityContext context)
     {
@@ -22,7 +21,7 @@ public class RandomWalkerStrategy : IEntityStrategy
             return new AttackDecision(entity.Id, attackDirection);
         }
 
-        var direction = (Direction)_random.Next(0, 4); // Randomly choose a direction
+        var direction = (Direction)Random.Shared.Next(0, 4); // Randomly choose a direction
 
         return new MoveDecision(entity.Id, direction);
     }
