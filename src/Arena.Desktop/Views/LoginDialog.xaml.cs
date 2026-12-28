@@ -41,7 +41,34 @@ namespace Arena.Desktop.Views
         {
             // DataContext check not really needed, just for convention
             if (DataContext is LoginViewModel vm)
-                vm.SubmitCommand.Execute(PasswordBox.Password);
+            {
+                var password = ShowPasswordToggle.IsChecked == true
+            ? PasswordTextBox.Text
+            : PasswordBox.Password;
+                vm.SubmitCommand.Execute(password);
+            }
+        }
+
+        private void ShowPasswordToggle_Checked(object sender, RoutedEventArgs e)
+        {
+            PasswordTextBox.Text = PasswordBox.Password;
+            PasswordBox.Visibility = Visibility.Collapsed;
+            PasswordTextBox.Visibility = Visibility.Visible;
+            ShowPasswordToggle.Content = "\uED1A";
+            ShowPasswordToggle.ToolTip = "Hide password";
+            PasswordTextBox.Focus();
+            PasswordTextBox.CaretIndex = PasswordTextBox.Text.Length;
+        }
+
+        private void ShowPasswordToggle_Unchecked(object sender, RoutedEventArgs e)
+        {
+            PasswordBox.Password = PasswordTextBox.Text;
+            PasswordTextBox.Clear();
+            PasswordTextBox.Visibility = Visibility.Collapsed;
+            PasswordBox.Visibility = Visibility.Visible;
+            ShowPasswordToggle.Content = "\uE7B3";
+            ShowPasswordToggle.ToolTip = "Show password";
+            PasswordBox.Focus();
         }
     }
 }
