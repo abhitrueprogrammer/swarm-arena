@@ -357,4 +357,55 @@ public sealed class ArenaViewModelTests
 
         Assert.Equal(0, tickCount);
     }
+
+    [Theory]
+    [InlineData(-5, "05:00")]
+    [InlineData(0, "05:00")]
+    [InlineData(20, "04:59")]
+    [InlineData(3000, "02:30")]
+    [InlineData(6000, "00:00")]
+    [InlineData(6500, "00:00")]
+    public void MatchTimeRemainingText_FormatsAndClampsTick(int tick, string expected)
+    {
+        var connection = new FakeArenaConnectionService();
+        using var vm = new ArenaViewModel(connection);
+
+        connection.PublishTick(MakeTickSnapshot(tick), []);
+        vm.DrainPendingTicks();
+
+        Assert.Equal(expected, vm.MatchTimeRemainingText);
+    }
+
+    [Fact]
+    public void MatchEnded_ClearsMatchTimeRemaining_EvenWhenSnapshotTickIsZero()
+    {
+        var connection = new FakeArenaConnectionService();
+        using var vm = new ArenaViewModel(connection);
+
+        connection.PublishTick(MakeTickSnapshot(3000), []);
+        vm.DrainPendingTicks();
+        Assert.Equal("02:30", vm.MatchTimeRemainingText);
+
+        connection.PublishTick(MakeTickSnapshot(0), [new MatchEnded(6000, winnerId: 1, matchId: 1)]);
+        vm.DrainPendingTicks();
+
+        Assert.Equal(string.Empty, vm.MatchTimeRemainingText);
+    }
+
+    [Fact]
+    public void CoalescedMatchEndedAndMatchStarted_UpdatesCountdownFromGrid()
+    {
+        var connection = new FakeArenaConnectionService();
+        using var vm = new ArenaViewModel(connection);
+
+        connection.PublishTick(
+            MakeTickSnapshot(20),
+            [
+                new MatchEnded(6000, winnerId: 1, matchId: 1),
+                new MatchStarted(seed: 123, matchId: 2)
+            ]);
+        vm.DrainPendingTicks();
+
+        Assert.Equal("04:59", vm.MatchTimeRemainingText);
+    }
 }

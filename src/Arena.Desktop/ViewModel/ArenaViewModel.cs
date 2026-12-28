@@ -31,6 +31,12 @@ namespace Arena.Desktop.ViewModel
 
         [ObservableProperty]
         int? matchId;
+        public const int MatchDurationTicks = 6000;
+        public const double TicksPerSecond = 20.0;
+
+        [ObservableProperty]
+        string matchTimeRemainingText = string.Empty;
+
 
         [ObservableProperty]
         bool showHealthBars = true;
@@ -113,6 +119,7 @@ namespace Arena.Desktop.ViewModel
         }
         private void ApplyTickStates(GridSnapshot? grid, IReadOnlyList<Event> events)
         {
+            var endedWithoutRestart = false;
             if (grid is not null && grid.MatchId > 0) MatchId = grid.MatchId;
             foreach (var ev in events)
             {
@@ -191,9 +198,11 @@ namespace Arena.Desktop.ViewModel
                                 Deaths = 0
                             };
                         }
+                        endedWithoutRestart = true;
                         break;
 
                     case MatchStarted e:
+                        endedWithoutRestart = false;
                         MatchId = e.MatchId;
                         break;
                 }
@@ -201,7 +210,6 @@ namespace Arena.Desktop.ViewModel
 
             if (grid is not null)
             {
-                MatchId = grid.MatchId;
                 foreach (var e in grid.Entities)
                 {
                     _trackedEntities[e.Id] = new TrackedEntity(
@@ -209,8 +217,24 @@ namespace Arena.Desktop.ViewModel
                         IsAlive: true, e.Deaths, e.Kills, e.Health, e.AttackPower,
                         DiedAtTick: null);
                 }
+                if (endedWithoutRestart)
+                {
+                    MatchTimeRemainingText = string.Empty;
+                }
+                else
+                {
+                    MatchTimeRemainingText = FormatMatchTimeRemaining(grid.Tick);
+                }
+
             }
 
+        }
+        public static string FormatMatchTimeRemaining(int tick)
+        {
+            var clampedTick = Math.Clamp(tick, 0, MatchDurationTicks);
+            var remainingSeconds = (MatchDurationTicks - clampedTick) / TicksPerSecond;
+            var remaining = TimeSpan.FromSeconds(remainingSeconds);
+            return $"{(int)remaining.TotalMinutes:D2}:{remaining.Seconds:D2}";
         }
     }
 }

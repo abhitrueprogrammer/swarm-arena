@@ -74,7 +74,7 @@ namespace Arena.Desktop.ViewModel
         public void ResetArenaState()
         {
             Arena.ClearTrackedEntities();
-
+Arena.MatchTimeRemainingText = string.Empty;
             Arena.LatestSnapshot = new Arena.Contracts.GridSnapshot(32, 32, []);
             Arena.LocalPlayerId = 0;
             Arena.SelectedEntityId = null;

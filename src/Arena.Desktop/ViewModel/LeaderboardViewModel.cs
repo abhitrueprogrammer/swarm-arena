@@ -16,6 +16,13 @@ namespace Arena.Desktop.ViewModel
 
     public partial class LeaderboardViewModel : ObservableObject, IDisposable
     {
+        public const int MatchDurationTicks = 6000;
+public const double TicksPerSecond = 20.0;
+
+
+        [ObservableProperty]
+        private string matchTimeRemainingText = string.Empty;
+
         [ObservableProperty]
         private LeaderboardRankedEntry[] globalTop = Array.Empty<LeaderboardRankedEntry>();
         [ObservableProperty]
