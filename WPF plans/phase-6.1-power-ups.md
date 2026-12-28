@@ -1,6 +1,8 @@
 # Phase 6.1: Power-Ups (`Arena.Contracts` / `Arena.Core` / `Arena.Desktop`)
 
-Implements deterministic, tick-driven power-ups on the 32×32 arena, replacing the placeholder comment in [Arena.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.cs#L125) and the stale unused event records in [Events.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Contracts/Events.cs#L96-L120).
+Implements deterministic, tick-driven power-ups on the 32×32 arena, replacing the stale placeholder comment in [Arena.cs:120](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.cs#L120) and the old unused event records in `Events.cs`.
+
+> **Current status (after commit `40f030a`):** Contracts (`GameRules.cs`, `PowerUp.cs`, `Entity.cs`, `Events.cs`) and the new `ArenaObject` partial files (`Arena.PowerUps.cs`, `Arena.Combat.cs`, `Arena.Commands.cs`) are already written. What remains is **wiring them together** (a few small edits in `GridSnapshot.cs`, `Grid.cs`, `Arena.Combat.cs`, `Arena.Commands.cs`, and `Arena.cs`), **Desktop UI** (`ArenaGridCanvas.cs`, `EventFeedViewModel.cs`), and **tests** (`PowerUpTests.cs`, `EventFeedViewModelTests.cs`).
 
 ---
 
@@ -26,20 +28,22 @@ All effects assume `BaseAttackPower = 10`, `MaxHealth = 100`, and no attack cool
 
 ---
 
-## Files to Create / Update
+## Files & Status
 
-- `src/Arena.Contracts/GameRules.cs` *(done)* — centralized timing, grid, entity, and power-up constants shared across `Arena.Contracts`, `Arena.Core`, `Arena.Desktop`, `Arena.Server`, and tests.
-- `src/Arena.Contracts/PowerUp.cs` *(done)* — `PowerUpType`, `DamageSource`, `ActiveBuff`, `PowerUpSnapshot`, `PowerUpTypeExtensions.IsTimedBuff()`.
-- `src/Arena.Contracts/Entity.cs` *(done)* — constants aliased to `GameRules.*`, `ActiveBuff? Buff` property and helpers, reset hooks.
-- `src/Arena.Contracts/Events.cs` *(done)* — replaced stale `PowerUpSpawned` / `PowerUpPicked`; added `PowerUpExpired`, `BuffExpired`, `PiercingLanceFired`, `WhirlwindSwung`, `ShockwaveDetonated`, and `EntityHitEvent.Source`.
-- `src/Arena.Contracts/GridSnapshot.cs` — optional `ActiveBuff? Buff` on `EntitySnapshot` and `PowerUps` `init` property on `GridSnapshot`.
-- `src/Arena.Contracts/Grid.cs` — pass `entity.Buff` in `CreateSnapshot()` (signature unchanged).
-- `src/Arena.Core/Arena.cs` — mark `ArenaObject` as `partial`, call power-up hooks from `Step()` / `ResetBoard()`, use `TryGetRandomFreeCellExcludingPowerUps(...)`, update `ApplyHit` / `ResolveAttack`, and call `entity.ClearBuff()` in Phase 4.
-- `src/Arena.Core/Arena.PowerUps.cs` *(new)* — `partial class ArenaObject` containing `_powerUps`, `_pendingShockwaves`, `_nextPowerUpId`, `RollPowerUpType`, `IsCentralOnly`, `HasPowerUpAt`, `TryGetRandomFreeCellExcludingPowerUps`, `TryPickupPowerUp`, `CollectPowerUps`, `ResolvePendingShockwaves`, `UpdatePowerUps`, and `ResetPowerUps`.
-- `src/Arena.Desktop/Controls/ArenaGridCanvas.cs` — pickup icons, arming ring, entity buff rings, hover tooltip, match-reset cleanup.
-- `src/Arena.Desktop/ViewModel/EventFeedViewModel.cs` — format/filter power-up events.
-- `tests/Arena.Core.Tests/PowerUpTests.cs` *(new)* — deterministic simulation, edge-case, and JSON tests.
-- `tests/Arena.Desktop.Tests/EventFeedViewModelTests.cs` — formatting and filter coverage for the new events.
+- [src/Arena.Contracts/GameRules.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Contracts/GameRules.cs) *(done)* — centralized timing, grid, entity, and power-up constants shared across all projects and tests.
+- [src/Arena.Contracts/PowerUp.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Contracts/PowerUp.cs) *(done)* — `PowerUpType`, `DamageSource`, `ActiveBuff`, `PowerUpSnapshot`, `PowerUpTypeExtensions.IsTimedBuff()`.
+- [src/Arena.Contracts/Entity.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Contracts/Entity.cs) *(done)* — constants aliased to `GameRules.*`, `ActiveBuff? Buff`, `Heal`, `ApplyBuff`, `TickBuff`, `ClearBuff`, plus `ClearBuff()` in `Respawn()` and `ResetEntityStats()`.
+- [src/Arena.Contracts/Events.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Contracts/Events.cs) *(done)* — `PowerUpSpawned`, `PowerUpPicked`, `PowerUpExpired`, `BuffExpired`, `PiercingLanceFired`, `WhirlwindSwung`, `ShockwaveDetonated`, and `EntityHitEvent.Source`.
+- [src/Arena.Contracts/GridSnapshot.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Contracts/GridSnapshot.cs) *(1 line left)* — `EntitySnapshot.Buff` is done; add `init;` setter to `PowerUps` (line 28) so `snapshot with { PowerUps = ... }` compiles.
+- [src/Arena.Contracts/Grid.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Contracts/Grid.cs) *(1 line left)* — `TryGetRandomFreeCell(rng, isAllowed, out x, out y)` is done (line 117); pass `entity.Buff` in `CreateSnapshot()` (lines 50–59).
+- [src/Arena.Core/Arena.PowerUps.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.PowerUps.cs) *(done, not yet called)* — `PendingShockwave`, `_powerUps`, `_pendingShockwaves`, `_nextPowerUpId`, `HasPowerUpAt`, `IsCentralOnly`, `RollPowerUpType`, `IsInCentralZone`, `TryGetRandomFreeCellExcludingPowerUps`, `CollectPowerUps`, `TryPickupPowerUp`, `ResolvePendingShockwaves` (5×5 grid scan), `UpdatePowerUps`, `ResetPowerUps`.
+- [src/Arena.Core/Arena.Combat.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.Combat.cs) *(1 line left)* — `ApplyHit`, `ResolveAttack`, `ResolveWhirlwind`, `ResolvePiercingLance`, `ResolveMelee` are done; add `entity.ClearBuff();` in Pass 2 of `Mark0HealthEntitiesAsDead()` (lines 41–46).
+- [src/Arena.Core/Arena.Commands.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.Commands.cs) *(2 lines left)* — `ResolveAttack` is already wired (line 134); switch `_grid.TryGetRandomFreeCell(...)` → `TryGetRandomFreeCellExcludingPowerUps(...)` in `RespawnEntity` (line 148) and `AddEntity` (line 161).
+- [src/Arena.Core/Arena.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.cs) *(todo — main wiring)* — call power-up/buff hooks inside `Step()` (Phase 2, 3, and **inside `else`** for Phase 5), publish `PowerUps` on the snapshot, delete the stale line 120 comment, use `TryGetRandomFreeCellExcludingPowerUps` in `StartMatch`, and call `ResetPowerUps()` in `ResetBoard()`.
+- [src/Arena.Desktop/Controls/ArenaGridCanvas.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Desktop/Controls/ArenaGridCanvas.cs) *(todo)* — pickup icons, arming ring + 5×5 danger outline, entity buff rings, hover tooltip, match-reset cleanup.
+- [src/Arena.Desktop/ViewModel/EventFeedViewModel.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Desktop/ViewModel/EventFeedViewModel.cs) *(todo)* — format/filter `PowerUpPicked` & `BuffExpired`; skip spawn/expire/cast events.
+- `tests/Arena.Core.Tests/PowerUpTests.cs` *(new, todo)* — deterministic simulation, edge-case, and JSON tests.
+- [tests/Arena.Desktop.Tests/EventFeedViewModelTests.cs](file:///D:/git/sexy_sexy_arena/tests/Arena.Desktop.Tests/EventFeedViewModelTests.cs) *(todo)* — formatting, filter, and skipped-event coverage.
 
 *(Out of scope: 250 ms beam/slash/blast fade-out animations belong in `TransientVisualEffect`, the remaining unbuilt piece of [phase-4-telemetry-and-effects.md](file:///D:/git/sexy_sexy_arena/WPF%20plans/phase-4-telemetry-and-effects.md). Build 6.1 first, then wire `TransientVisualEffect` using the cast events **and** `EntityHitEvent.Source`.)*
 
@@ -119,39 +123,19 @@ All effects assume `BaseAttackPower = 10`, `MaxHealth = 100`, and no attack cool
      - `ShockwaveDetonated`: `tick`, `entityId`, `playerId`, `x` (`int`), `y` (`int`), `radius` (`int`) *(queued pickup position)*
    - Add optional `DamageSource Source = DamageSource.Melee` parameter to `EntityHitEvent`.
 
-4. **Update `GridSnapshot.cs` and `Grid.cs`:**
+4. **Update `GridSnapshot.cs` and `Grid.cs` *(2 one-line edits remaining)*:**
 
-   In `EntitySnapshot`:
+   In [GridSnapshot.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Contracts/GridSnapshot.cs#L28) — `EntitySnapshot.Buff` is already added. Change `PowerUps` from read-only expression property to an `init` property (leave `[JsonConstructor]` unchanged):
    ```csharp
-   public sealed record EntitySnapshot(
-       int Id,
-       int PlayerId,
-       int X,
-       int Y,
-       bool IsAlive,
-       int Deaths,
-       int Kills,
-       int Health,
-       int AttackPower,
-       ActiveBuff? Buff = null);
-   ```
-
-   In `GridSnapshot` (leave `[JsonConstructor]` unchanged):
-   ```csharp
-   public IReadOnlyList<PowerUpSnapshot> PowerUps { get; init; } = Array.Empty<PowerUpSnapshot>();
-   ```
-   *(Optional defensive copy:)*
-   ```csharp
-   private readonly IReadOnlyList<PowerUpSnapshot> _powerUps = Array.Empty<PowerUpSnapshot>();
-
    public IReadOnlyList<PowerUpSnapshot> PowerUps
    {
        get => _powerUps;
        init => _powerUps = (value ?? Array.Empty<PowerUpSnapshot>()).ToList().AsReadOnly();
    }
    ```
+   *(Why: `Arena.cs` publishes pickups using `snapshot with { PowerUps = ... }`, which requires an `init` setter. Without it, `with` won't compile.)*
 
-   In `Grid.CreateSnapshot()` (signature unchanged):
+   In [Grid.cs:50-59](file:///D:/git/sexy_sexy_arena/src/Arena.Contracts/Grid.cs#L50-L59) — pass `entity.Buff` into `EntitySnapshot` inside `CreateSnapshot()` (signature unchanged):
    ```csharp
    entities.Add(new EntitySnapshot(
        entity.Id,
@@ -165,15 +149,35 @@ All effects assume `BaseAttackPower = 10`, `MaxHealth = 100`, and no attack cool
        entity.AttackPower,
        entity.Buff));
    ```
+   *(Why: otherwise every bot appears unbuffed in every published snapshot and the Desktop UI / Phase 6.2 bots never see active buffs.)*
+
+   *(Already done in [Grid.cs:117](file:///D:/git/sexy_sexy_arena/src/Arena.Contracts/Grid.cs#L117): `TryGetRandomFreeCell(Random rng, Func<int, int, bool> isAllowed, out int x, out int y)`.)*
 
 ---
 
-## Step 2: Simulation Core (`src/Arena.Core/Arena.cs` + `src/Arena.Core/Arena.PowerUps.cs`)
+## Step 2: Simulation Core (`ArenaObject` partial files)
 
-Mark `public partial class ArenaObject` in `Arena.cs` and keep power-up state/helpers isolated in `Arena.PowerUps.cs`.
+`ArenaObject` is already split into 4 partial files:
+- [Arena.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.cs) — tick loop (`Step`), `StartMatch`, `ResetBoard`, snapshot publish
+- [Arena.Commands.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.Commands.cs) — lifecycle, movement, `RespawnEntity`, `AddEntity`, `RemoveEntity`
+- [Arena.Combat.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.Combat.cs) — `Mark0HealthEntitiesAsDead`, `ApplyHit`, `ResolveAttack` / `Whirlwind` / `PiercingLance` / `Melee`
+- [Arena.PowerUps.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.PowerUps.cs) — pickup state, spawning, collection, shockwave queue, expiry, reset
 
-### `src/Arena.Core/Arena.PowerUps.cs`
+### Tick Phase Order (Quick Map)
 
+| Phase | Inside `Step()` | What Runs | Why Here |
+|---|---|---|---|
+| **Match End** | `if (tick == _matchDurationTicks)` | Emit `MatchEnded`, `ResetBoard()` | Resets `tick = 0`, board, entities, and power-ups. **Must NOT fall through into Phase 5.** |
+| **Phase 1** | `else` — Lifecycle | `ProcessLifeCycleCommand` | Joins/disconnects settle first (uses `TryGetRandomFreeCellExcludingPowerUps`). |
+| **Phase 2** | `else` — Movement | Move valid uncontested bots → **`CollectPowerUps()`** | Bots stepping onto a pickup (or still standing on a newly armed `ShockwaveCore`) collect immediately *before* combat, so `RepairKit` / buffs take effect on the same tick. |
+| **Phase 3** | `else` — Combat | `AttackCommand` loop (`ResolveAttack`) → **`ResolvePendingShockwaves()`** | All attacks resolve simultaneously; shockwaves queued in Phase 2 detonate right after melee/whirlwind/lance. |
+| **Phase 4** | `else` — Death | `Mark0HealthEntitiesAsDead()` (+ **`entity.ClearBuff()`** in Pass 2) | Pass 1 awards kills while attackers are still alive; Pass 2 removes from grid, marks dead, and immediately strips active buffs. |
+| **Phase 5** | `else` — End of tick | 1) Respawns → 2) **`TickBuff()` + `BuffExpired`** → 3) **`UpdatePowerUps()`** | Strictly inside `else`! Runs *after* combat so a buff picked up this tick runs 1 combat phase at `100` and publishes `99`. Expires pickups *before* spawning so new pickups never lose a tick. |
+| **Publish** | After `if/else` | `_grid.CreateSnapshot() with { Tick, MatchId, PowerUps }` | Sends the final state of the tick to clients. |
+
+### Already Done in Code (Reference Codeblocks)
+
+#### `src/Arena.Core/Arena.PowerUps.cs` *(done — not yet called from `Arena.cs` / `Arena.Commands.cs`)*
 ```csharp
 using Arena.Contracts;
 
@@ -201,40 +205,23 @@ public partial class ArenaObject
         _ => PowerUpType.ShockwaveCore
     };
 
+    private static bool IsInCentralZone(int x, int y) =>
+        x is >= GameRules.CentralZoneMin and <= GameRules.CentralZoneMax
+        && y is >= GameRules.CentralZoneMin and <= GameRules.CentralZoneMax;
+
     private bool TryGetRandomFreeCellExcludingPowerUps(out int x, out int y, bool centralOnly = false)
     {
-        var minX = centralOnly ? GameRules.CentralZoneMin : 0;
-        var maxX = centralOnly ? GameRules.CentralZoneMax : _grid.Width - 1;
-        var minY = centralOnly ? GameRules.CentralZoneMin : 0;
-        var maxY = centralOnly ? GameRules.CentralZoneMax : _grid.Height - 1;
-
-        for (var attempt = 0; attempt < 64; attempt++)
+        bool IsAllowed(int cx, int cy)
         {
-            var cx = _random.Next(minX, maxX + 1);
-            var cy = _random.Next(minY, maxY + 1);
-            if (_grid.IsFree(cx, cy) && !HasPowerUpAt(cx, cy))
+            if (HasPowerUpAt(cx, cy))
             {
-                x = cx;
-                y = cy;
-                return true;
+                return false;
             }
+
+            return !centralOnly || IsInCentralZone(cx, cy);
         }
 
-        for (var cx = minX; cx <= maxX; cx++)
-        {
-            for (var cy = minY; cy <= maxY; cy++)
-            {
-                if (_grid.IsFree(cx, cy) && !HasPowerUpAt(cx, cy))
-                {
-                    x = cx;
-                    y = cy;
-                    return true;
-                }
-            }
-        }
-
-        x = y = -1;
-        return false;
+        return _grid.TryGetRandomFreeCell(_random, IsAllowed, out x, out y);
     }
 
     private void CollectPowerUps()
@@ -296,17 +283,15 @@ public partial class ArenaObject
                 continue;
             }
 
-            foreach (var target in _entities.Values)
+            for (var dx = -GameRules.ShockwaveRadius; dx <= GameRules.ShockwaveRadius; dx++)
             {
-                if (!target.IsAlive || target.PlayerId == blast.PlayerId)
+                for (var dy = -GameRules.ShockwaveRadius; dy <= GameRules.ShockwaveRadius; dy++)
                 {
-                    continue;
-                }
-
-                if (Math.Abs(target.Position.X - blast.X) <= GameRules.ShockwaveRadius
-                    && Math.Abs(target.Position.Y - blast.Y) <= GameRules.ShockwaveRadius)
-                {
-                    ApplyHit(owner, target, GameRules.ShockwaveDamage, DamageSource.Shockwave);
+                    var target = _grid.GetEntityAt(blast.X + dx, blast.Y + dy);
+                    if (target is { IsAlive: true } && target.PlayerId != blast.PlayerId)
+                    {
+                        ApplyHit(owner, target, GameRules.ShockwaveDamage, DamageSource.Shockwave);
+                    }
                 }
             }
         }
@@ -362,120 +347,129 @@ public partial class ArenaObject
 }
 ```
 
-### `src/Arena.Core/Arena.cs`
+#### `src/Arena.Core/Arena.Combat.cs` *(done except `entity.ClearBuff();` in Pass 2 below)*
+```csharp
+private void ApplyHit(Entity attacker, Entity target, int rawDamage, DamageSource source)
+{
+    if (!target.IsAlive)
+    {
+        return;
+    }
 
-1. **Free-cell calls:** use `TryGetRandomFreeCellExcludingPowerUps(out var x, out var y)` in `AddEntity`, `RespawnEntity`, and `StartMatch`.
+    var triggersReflectShield = target.Buff?.Type == PowerUpType.ReflectShield
+        && target.PlayerId != attacker.PlayerId
+        && source != DamageSource.Reflect;
 
-2. **Phase 2 (right after movement loop):**
+    var taken = triggersReflectShield ? (rawDamage + 1) / 2 : rawDamage;
+    target.TakeDamage(taken);
+    Emit(new EntityHitEvent(tick, attacker.Id, target.Id, taken, attacker.PlayerId, target.PlayerId, source));
+
+    if (triggersReflectShield && source != DamageSource.Shockwave)
+    {
+        attacker.TakeDamage(rawDamage);
+        Emit(new EntityHitEvent(tick, target.Id, attacker.Id, rawDamage, target.PlayerId, attacker.PlayerId, DamageSource.Reflect));
+    }
+}
+
+private void ResolveAttack(Entity entity, Direction direction)
+{
+    switch (entity.Buff?.Type)
+    {
+        case PowerUpType.WhirlwindBlade:
+            ResolveWhirlwind(entity);
+            break;
+        case PowerUpType.PiercingLance:
+            ResolvePiercingLance(entity, direction);
+            break;
+        default:
+            ResolveMelee(entity, direction);
+            break;
+    }
+}
+
+private void ResolveWhirlwind(Entity entity)
+{
+    Emit(new WhirlwindSwung(tick, entity.Id, entity.PlayerId, entity.Position.X, entity.Position.Y));
+
+    for (var dx = -1; dx <= 1; dx++)
+    {
+        for (var dy = -1; dy <= 1; dy++)
+        {
+            if (dx == 0 && dy == 0)
+            {
+                continue;
+            }
+
+            var target = _grid.GetEntityAt(entity.Position.X + dx, entity.Position.Y + dy);
+            if (target is { IsAlive: true } && target.PlayerId != entity.PlayerId)
+            {
+                ApplyHit(entity, target, entity.AttackPower, DamageSource.Whirlwind);
+            }
+        }
+    }
+}
+
+private void ResolvePiercingLance(Entity entity, Direction direction)
+{
+    var (endX, endY) = (entity.Position.X, entity.Position.Y);
+    while (true)
+    {
+        var (nx, ny) = DirectionExtensions.GetDestinationCoords(endX, endY, direction);
+        if (!_grid.InBounds(nx, ny))
+        {
+            break;
+        }
+
+        (endX, endY) = (nx, ny);
+    }
+
+    if (endX == entity.Position.X && endY == entity.Position.Y)
+    {
+        return;
+    }
+
+    Emit(new PiercingLanceFired(tick, entity.Id, entity.PlayerId, entity.Position.X, entity.Position.Y, endX, endY));
+
+    var (cx, cy) = (entity.Position.X, entity.Position.Y);
+    while (cx != endX || cy != endY)
+    {
+        (cx, cy) = DirectionExtensions.GetDestinationCoords(cx, cy, direction);
+        var target = _grid.GetEntityAt(cx, cy);
+        if (target is { IsAlive: true } && target.PlayerId != entity.PlayerId)
+        {
+            ApplyHit(entity, target, entity.AttackPower, DamageSource.PiercingLance);
+        }
+    }
+}
+
+private void ResolveMelee(Entity entity, Direction direction)
+{
+    var (targetX, targetY) = DirectionExtensions.GetDestinationCoords(
+        entity.Position.X, entity.Position.Y, direction);
+
+    var target = _grid.GetEntityAt(targetX, targetY);
+    if (target == null)
+    {
+        Emit(new ActionCancelled(tick, entity.Id, nameof(AttackCommand), "No target entity at the specified direction."));
+        return;
+    }
+
+    ApplyHit(entity, target, entity.AttackPower, DamageSource.Melee);
+}
+```
+
+#### `src/Arena.Core/Arena.Commands.cs:134` *(done)*
+```csharp
+case AttackCommand attackCommand:
+    ResolveAttack(entity, attackCommand.Direction);
+    break;
+```
+
+### Remaining Wiring Edits
+
+1. **Clear buff on death — [Arena.Combat.cs:41-46](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.Combat.cs#L41-L46) (Pass 2 of `Mark0HealthEntitiesAsDead()`):**
    ```csharp
-   CollectPowerUps();
-   ```
-
-3. **Phase 3 (Combat):**
-   ```csharp
-   private void ApplyHit(Entity attacker, Entity target, int rawDamage, DamageSource source)
-   {
-       if (!target.IsAlive)
-       {
-           return;
-       }
-
-       if (target.Buff?.Type == PowerUpType.ReflectShield
-           && target.PlayerId != attacker.PlayerId
-           && source != DamageSource.Reflect)
-       {
-           var taken = (rawDamage + 1) / 2;
-           target.TakeDamage(taken);
-           Emit(new EntityHitEvent(tick, attacker.Id, target.Id, taken, attacker.PlayerId, target.PlayerId, source));
-
-           if (source != DamageSource.Shockwave)
-           {
-               attacker.TakeDamage(rawDamage);
-               Emit(new EntityHitEvent(tick, target.Id, attacker.Id, rawDamage, target.PlayerId, attacker.PlayerId, DamageSource.Reflect));
-           }
-
-           return;
-       }
-
-       target.TakeDamage(rawDamage);
-       Emit(new EntityHitEvent(tick, attacker.Id, target.Id, rawDamage, attacker.PlayerId, target.PlayerId, source));
-   }
-
-   private void ResolveAttack(Entity entity, Direction direction)
-   {
-       switch (entity.Buff?.Type)
-       {
-           case PowerUpType.WhirlwindBlade:
-               Emit(new WhirlwindSwung(tick, entity.Id, entity.PlayerId, entity.Position.X, entity.Position.Y));
-               for (var dx = -1; dx <= 1; dx++)
-               {
-                   for (var dy = -1; dy <= 1; dy++)
-                   {
-                       if (dx == 0 && dy == 0)
-                       {
-                           continue;
-                       }
-
-                       var target = _grid.GetEntityAt(entity.Position.X + dx, entity.Position.Y + dy);
-                       if (target is { IsAlive: true } && target.PlayerId != entity.PlayerId)
-                       {
-                           ApplyHit(entity, target, entity.AttackPower, DamageSource.Whirlwind);
-                       }
-                   }
-               }
-               break;
-
-           case PowerUpType.PiercingLance:
-               var (endX, endY) = (entity.Position.X, entity.Position.Y);
-               while (true)
-               {
-                   var (nx, ny) = DirectionExtensions.GetDestinationCoords(endX, endY, direction);
-                   if (!_grid.InBounds(nx, ny))
-                   {
-                       break;
-                   }
-
-                   (endX, endY) = (nx, ny);
-               }
-
-               if (endX == entity.Position.X && endY == entity.Position.Y)
-               {
-                   return;
-               }
-
-               Emit(new PiercingLanceFired(tick, entity.Id, entity.PlayerId, entity.Position.X, entity.Position.Y, endX, endY));
-
-               var (cx, cy) = (entity.Position.X, entity.Position.Y);
-               while (cx != endX || cy != endY)
-               {
-                   (cx, cy) = DirectionExtensions.GetDestinationCoords(cx, cy, direction);
-                   var target = _grid.GetEntityAt(cx, cy);
-                   if (target is { IsAlive: true } && target.PlayerId != entity.PlayerId)
-                   {
-                       ApplyHit(entity, target, entity.AttackPower, DamageSource.PiercingLance);
-                   }
-               }
-               break;
-
-           default:
-               var (targetX, targetY) = DirectionExtensions.GetDestinationCoords(
-                   entity.Position.X, entity.Position.Y, direction);
-               var meleeTarget = _grid.GetEntityAt(targetX, targetY);
-               if (meleeTarget == null)
-               {
-                   Emit(new ActionCancelled(tick, entity.Id, nameof(AttackCommand), "No target entity at the specified direction."));
-                   return;
-               }
-
-               ApplyHit(entity, meleeTarget, entity.AttackPower, DamageSource.Melee);
-               break;
-       }
-   }
-   ```
-   Call `ResolveAttack(entity, attackCommand.Direction);` in `case AttackCommand attackCommand:`, then call `ResolvePendingShockwaves();` right after the `AttackCommand` loop.
-
-4. **Phase 4 (Pass 2 of `Mark0HealthEntitiesAsDead()`):**
-   ```csharp
+   // Pass 2: remove from grid, mark dead, and immediately strip any active buff
    foreach (var entity in dyingEntities)
    {
        _grid.Remove(entity);
@@ -483,54 +477,78 @@ public partial class ArenaObject
        entity.ClearBuff();
    }
    ```
+   *(Why: [Entity.MarkDead](file:///D:/git/sexy_sexy_arena/src/Arena.Contracts/Entity.cs#L67-L77) doesn't clear `Buff` itself. Without this, a dead bot carries a stale `ActiveBuff` during its 60-tick respawn timer until `Respawn()` runs. Alternatively, calling `ClearBuff()` inside `Entity.MarkDead()` achieves the same invariant.)*
 
-5. **Phase 5 (strictly inside `else`):**
+2. **Avoid spawning bots on top of pickups — 3 call sites:**
+   Replace `_grid.TryGetRandomFreeCell(_random, out var x, out var y)` with `TryGetRandomFreeCellExcludingPowerUps(out var x, out var y)` in:
+   - [Arena.cs:129](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.cs#L129) (`StartMatch`)
+   - [Arena.Commands.cs:148](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.Commands.cs#L148) (`RespawnEntity`)
+   - [Arena.Commands.cs:161](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.Commands.cs#L161) (`AddEntity`)
+   *(Why: enforces the empty-tile invariant so a joining/respawning bot never spawns directly onto an uncollected pickup.)*
+
+3. **Wire `Step()` — [Arena.cs:67-122](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.cs#L67-L122):**
+
+   - **Phase 2** — right after the `foreach (var command in validMovementCommands)` loop ([Arena.cs:99](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.cs#L99)):
+     ```csharp
+     CollectPowerUps();
+     ```
+   - **Phase 3** — right after the `foreach (var command in commands.Actions.Values.OfType<AttackCommand>())` loop ([Arena.cs:105](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.cs#L105)):
+     ```csharp
+     ResolvePendingShockwaves();
+     ```
+   - **Phase 5** — inside the existing `// Respawns and power-ups` block ([Arena.cs:110-118](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.cs#L110-L118)), **before the closing `}` of `else`**:
+     ```csharp
+     // 1. Respawn eligible dead entities (already in Arena.cs lines 111-117)
+     foreach (var entity in _entities.Values.Where(e => !e.IsAlive).ToList())
+     {
+         if (entity.CanRespawn(tick, GameRules.RespawnTicks))
+         {
+             RespawnEntity(entity);
+         }
+     }
+
+     // 2. Tick timed buffs on alive entities (add below respawns)
+     foreach (var entity in _entities.Values)
+     {
+         if (entity.IsAlive && entity.TickBuff() is { } expiredType)
+         {
+             Emit(new BuffExpired(tick, entity.Id, entity.PlayerId, expiredType));
+         }
+     }
+
+     // 3. Arm countdowns, expire TTLs, then spawn new pickups
+     UpdatePowerUps();
+     ```
+     > **Why "strictly inside `else`"?** Right below the closing `}` of `else` there is a stale comment on [Arena.cs:120](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.cs#L120): `// After 100 ticks, put power-ups on the grid`. Delete it and **do not** put `UpdatePowerUps()` there — on the `MatchEnded` tick, `ResetBoard()` sets `tick = 0` first, so `0 % 40 == 0` would immediately spawn a bogus pickup onto the freshly reset board.
+
+   - **Publish** — replace line 122 ([Arena.cs:122](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.cs#L122)):
+     ```csharp
+     var powerUpSnapshots = _powerUps.Count == 0
+         ? Array.Empty<PowerUpSnapshot>()
+         : _powerUps.ToArray();
+
+     return (_grid.CreateSnapshot() with
+     {
+         Tick = tick,
+         MatchId = _matchId,
+         PowerUps = powerUpSnapshots
+     }, _tickEvents.ToArray());
+     ```
+
+4. **Clear power-ups on match reset — `ResetBoard()` ([Arena.cs:140-148](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.cs#L140-L148)):**
    ```csharp
-   // 1. Respawn eligible dead entities
-   foreach (var entity in _entities.Values.Where(e => !e.IsAlive).ToList())
+   public void ResetBoard()
    {
-       if (entity.CanRespawn(tick, GameRules.RespawnTicks))
+       tick = 0;
+       ResetPowerUps();
+       _grid.Reset();
+       foreach (var entity in _entities.Values)
        {
-           RespawnEntity(entity);
+           entity.ResetEntityStats();
        }
    }
-
-   // 2. Tick buffs on alive entities
-   foreach (var entity in _entities.Values)
-   {
-       if (entity.IsAlive && entity.TickBuff() is { } expiredType)
-       {
-           Emit(new BuffExpired(tick, entity.Id, entity.PlayerId, expiredType));
-       }
-   }
-
-   // 3. Arm, expire & spawn pickups
-   UpdatePowerUps();
    ```
-
-6. **Publish & Reset:**
-   ```csharp
-   // Publish (end of Step)
-   var powerUpSnapshots = _powerUps.Count == 0
-       ? Array.Empty<PowerUpSnapshot>()
-       : _powerUps.ToArray();
-
-   return (_grid.CreateSnapshot() with
-   {
-       Tick = tick,
-       MatchId = _matchId,
-       PowerUps = powerUpSnapshots
-   }, _tickEvents.ToArray());
-
-   // ResetBoard()
-   tick = 0;
-   ResetPowerUps();
-   _grid.Reset();
-   foreach (var entity in _entities.Values)
-   {
-       entity.ResetEntityStats();
-   }
-   ```
+   *(Why: wipes leftover pickups, queued shockwaves, and resets `_nextPowerUpId = 0` between matches.)*
  
 ---
 

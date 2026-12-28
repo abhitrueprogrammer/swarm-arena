@@ -97,36 +97,49 @@ public partial class ArenaObject
                 }
                 ProcessActionCommand(command);
             }
+            // Collect power-ups
+            var pendingShockwaves = CollectPowerUps();
 
             // Combat
             foreach (var command in commands.Actions.Values.OfType<AttackCommand>())
             {
                 ProcessActionCommand(command);
             }
-
+            ResolvePendingShockwaves(pendingShockwaves);
             // Death
             Mark0HealthEntitiesAsDead();
 
-            // Respawns and power-ups
+            // Respawns
             foreach (var entity in _entities.Values.Where(e => !e.IsAlive).ToList())
             {
                 if (entity.CanRespawn(tick, GameRules.RespawnTicks))
                 {
                     RespawnEntity(entity);
                 }
+
             }
+
+            // power up expire and respawn
+            foreach (var entity in _entities.Values)
+            {
+                if (entity.IsAlive && entity.TickBuff() is { } expiredType)
+                {
+                    Emit(new BuffExpired(tick, entity.Id, entity.PlayerId, expiredType));
+                }
+            }
+            UpdatePowerUps();
         }
 
-        // After 100 ticks, put power-ups on the grid
         // Publish
-        return (_grid.CreateSnapshot() with { Tick = tick, MatchId = _matchId }, _tickEvents.ToArray());
+
+        return (_grid.CreateSnapshot() with { Tick = tick, MatchId = _matchId, PowerUps = _powerUps.ToArray() }, _tickEvents.ToArray());
     }
 
     public void StartMatch()
     {
         foreach (var entity in _entities.Values.OrderBy(e => e.Id))
         {
-            if (!_grid.TryGetRandomFreeCell(_random, out var x, out var y))
+            if (!TryGetRandomFreeCellExcludingPowerUps(out var x, out var y))
             {
                 Emit(new ActionCancelled(tick, entity.Id, "Join", "No free cells available for joining."));
                 continue;
@@ -139,7 +152,7 @@ public partial class ArenaObject
     public void ResetBoard()
     {
         tick = 0;
-
+        ResetPowerUps();
         _grid.Reset();
         foreach (var entity in _entities.Values)
         {

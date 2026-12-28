@@ -38,11 +38,13 @@ public partial class ArenaObject
             Emit(new EntityDeathEvent(tick, entity.Id, killerIds.ToArray(), entity.PlayerId, killerPlayerIds.ToArray()));
         }
 
-        // Pass 2: remove from grid and mark dead
+        // Pass 2: remove from grid, remove buffs and mark dead
         foreach (var entity in dyingEntities)
         {
             _grid.Remove(entity);
             entity.MarkDead(tick);
+            entity.ClearBuff();
+
         }
     }
 

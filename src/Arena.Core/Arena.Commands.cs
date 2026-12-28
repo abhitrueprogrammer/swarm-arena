@@ -146,7 +146,7 @@ public partial class ArenaObject
 
     private void RespawnEntity(Entity entity)
     {
-        if (!_grid.TryGetRandomFreeCell(_random, out var x, out var y))
+        if (!TryGetRandomFreeCellExcludingPowerUps(out var x, out var y))
         {
             Emit(new ActionCancelled(tick, entity.Id, "Respawn", "No free cells available for respawn."));
             return;
@@ -159,7 +159,7 @@ public partial class ArenaObject
 
     private void AddEntity(Entity entity)
     {
-        if (!_grid.TryGetRandomFreeCell(_random, out var x, out var y))
+        if (!TryGetRandomFreeCellExcludingPowerUps(out var x, out var y))
         {
             Emit(new ActionCancelled(tick, entity.Id, "Join", "No free cells available for joining."));
             return;

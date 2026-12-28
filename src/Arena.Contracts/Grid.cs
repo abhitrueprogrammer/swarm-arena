@@ -56,7 +56,8 @@ public class Grid
                     entity.Deaths,
                     entity.Kills,
                     entity.Health,
-                    entity.AttackPower));
+                    entity.AttackPower,
+                    entity.Buff));
             }
         }
 

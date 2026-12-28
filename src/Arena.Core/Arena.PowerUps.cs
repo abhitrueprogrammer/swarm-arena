@@ -7,7 +7,6 @@ public partial class ArenaObject
     private readonly record struct PendingShockwave(int EntityId, int PlayerId, int X, int Y);
 
     private readonly List<PowerUpSnapshot> _powerUps = new();
-    private readonly List<PendingShockwave> _pendingShockwaves = new();
     private int _nextPowerUpId;
 
     private bool HasPowerUpAt(int x, int y) => _powerUps.Any(p => p.X == x && p.Y == y);
@@ -40,8 +39,10 @@ public partial class ArenaObject
 
         return _grid.TryGetRandomFreeCell(_random, IsAllowed, out x, out y);
     }
-    private void CollectPowerUps()
+    private List<PendingShockwave>? CollectPowerUps()
     {
+        List<PendingShockwave>? shockwaves = null;
+
         for (var i = _powerUps.Count - 1; i >= 0; i--)
         {
             var pickup = _powerUps[i];
@@ -51,21 +52,28 @@ public partial class ArenaObject
             }
 
             var entity = _grid.GetEntityAt(pickup.X, pickup.Y);
-            if (entity is { IsAlive: true })
+            if (entity is { IsAlive: true } && TryPickupPowerUp(pickup, entity) is { } shockwave)
             {
-                TryPickupPowerUp(pickup, entity);
+                if (shockwaves is null)
+                {
+                    shockwaves = new List<PendingShockwave>();
+                }
+                shockwaves.Add(shockwave);
             }
         }
+
+        return shockwaves;
     }
-    private void TryPickupPowerUp(PowerUpSnapshot pickup, Entity entity)
+    private PendingShockwave? TryPickupPowerUp(PowerUpSnapshot pickup, Entity entity)
     {
         if (pickup.ArmingTicksRemaining > 0 || !entity.IsAlive)
         {
-            return;
+            return null;
         }
 
         _powerUps.Remove(pickup);
 
+        PendingShockwave? shockwave = null;
         var replaced = PowerUpType.None;
         switch (pickup.Type)
         {
@@ -78,17 +86,23 @@ public partial class ArenaObject
                 replaced = entity.ApplyBuff(pickup.Type, GameRules.TimedBuffDurationTicks);
                 break;
             case PowerUpType.ShockwaveCore:
-                _pendingShockwaves.Add(new PendingShockwave(entity.Id, entity.PlayerId, entity.Position.X, entity.Position.Y));
+                shockwave = new PendingShockwave(entity.Id, entity.PlayerId, entity.Position.X, entity.Position.Y);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(pickup), $"Unknown power-up type: {pickup.Type}");
         }
 
         Emit(new PowerUpPicked(tick, pickup.Id, pickup.Type, entity.Id, entity.PlayerId, pickup.X, pickup.Y, replaced));
+        return shockwave;
     }
-    private void ResolvePendingShockwaves()
+    private void ResolvePendingShockwaves(List<PendingShockwave>? shockwaves)
     {
-        foreach (var blast in _pendingShockwaves)
+        if (shockwaves is null)
+        {
+            return;
+        }
+
+        foreach (var blast in shockwaves)
         {
             Emit(new ShockwaveDetonated(tick, blast.EntityId, blast.PlayerId, blast.X, blast.Y, GameRules.ShockwaveRadius));
 
@@ -109,8 +123,6 @@ public partial class ArenaObject
                 }
             }
         }
-
-        _pendingShockwaves.Clear();
     }
     private void UpdatePowerUps()
     {
@@ -154,7 +166,6 @@ public partial class ArenaObject
     private void ResetPowerUps()
     {
         _powerUps.Clear();
-        _pendingShockwaves.Clear();
         _nextPowerUpId = 0;
     }
 }

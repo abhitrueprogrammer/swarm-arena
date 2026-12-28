@@ -25,8 +25,11 @@ public sealed record GridSnapshot
     public int Width { get; }
     public int Height { get; }
     public IReadOnlyList<EntitySnapshot> Entities => _entities;
-    public IReadOnlyList<PowerUpSnapshot> PowerUps => _powerUps;
-    // Parameter type must match Entities (IReadOnlyList<EntitySnapshot>) for System.Text.Json constructor binding.
+    public IReadOnlyList<PowerUpSnapshot> PowerUps
+    {
+        get => _powerUps;
+        init => _powerUps = (value ?? Array.Empty<PowerUpSnapshot>()).ToList().AsReadOnly();
+    }     // Parameter type must match Entities (IReadOnlyList<EntitySnapshot>) for System.Text.Json constructor binding.
     [JsonConstructor]
 
     public GridSnapshot(int width, int height, IReadOnlyList<EntitySnapshot> entities)
