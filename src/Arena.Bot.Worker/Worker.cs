@@ -1,102 +1,17 @@
+using System.Net;
+using System.Threading.Channels;
 using Arena.Bot.Core;
 using Arena.Contracts;
-using Microsoft.AspNetCore.SignalR.Client;
 
 namespace Arena.Bot.Worker;
 
 public class Worker(
     ILogger<Worker> logger,
     IConfiguration config,
-    IHostApplicationLifetime lifetime) : BackgroundService
+    IHostApplicationLifetime lifetime,
+    IArenaAuthService auth,
+    IArenaConnectionService connection) : BackgroundService
 {
-
-    async Task StartAsync(HubConnection connection, int playerId, CancellationToken stoppingToken)
-    {
-        connection.On<LeaderboardEntry[]>("OnLeaderboard", top5 =>
-        {
-            var summary = string.Join(", ", top5.Select(e => $"P{e.PlayerId}:{e.Kills}"));
-            Console.WriteLine($"[leaderboard] {summary}");
-        });
-
-        connection.On<string>("ReceiveMessage", message =>
-        {
-            Console.WriteLine($"[server] {message}");
-        });
-        var monotonicCounter = 0;
-        EntityOrchestrator orchestrator = new EntityOrchestrator(playerId, (entityId, ex) =>
-        {
-            logger.LogError("Error in strategy for entity {EntityId}: {Message}", entityId, ex.Message);
-        });
-        // maybe we can also print the full grid if match ended state is there
-        connection.On<GridSnapshot, IReadOnlyList<Event>>(
-            "OnTick",
-            async (grid, events) =>
-            {
-                foreach (var ended in events.OfType<MatchEnded>())
-                {
-                    Console.WriteLine($"[Match {ended.MatchId} ended at tick {ended.Tick}] Winner player: {ended.WinnerId}");
-                }
-                foreach (var joined in events
-                    .OfType<EntityJoined>()
-                    .Where(joined => joined.PlayerId == playerId))
-                {
-                    IEntityStrategy strategy = CreateStrategy(monotonicCounter++);
-
-                    orchestrator.AssignStrategy(
-                        joined.EntityId,
-                        strategy);
-
-                    Console.WriteLine(
-                        $"Assigned strategy to entity {joined.EntityId}");
-                }
-
-                var decisions = orchestrator.NextDecisions(grid, events);
-
-                foreach (var decision in decisions)
-                {
-                    if (connection.State != HubConnectionState.Connected || stoppingToken.IsCancellationRequested)
-                    {
-                        break;
-                    }
-
-                    switch (decision)
-                    {
-                        case MoveDecision move:
-                            await connection.InvokeAsync(
-                                "Move",
-                                move.EntityId,
-                                move.Direction,
-                                stoppingToken);
-                            break;
-
-                        case AttackDecision attack:
-                            await connection.InvokeAsync(
-                                "Attack",
-                                attack.EntityId,
-                                attack.Direction,
-                                stoppingToken);
-                            break;
-
-                        case SkipDecision skip:
-                            await connection.InvokeAsync(
-                                "Skip",
-                                skip.EntityId,
-                                stoppingToken);
-                            break;
-                    }
-                }
-            });
-
-        // First, we need to start the connection
-        await connection.StartAsync(stoppingToken);
-
-        // Then we need to spawn 10 entities along with their strategies
-        for (int i = 0; i < 10; i++)
-        {
-            await connection.InvokeAsync("SpawnEntity", stoppingToken);
-        }
-    }
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         string serverUrl = (config["ServerUrl"] ?? "http://localhost:5030").TrimEnd('/');
@@ -104,23 +19,38 @@ public class Worker(
         string password = config["Auth:Password"] ?? "Passw0rd!";
         string hubUrl = $"{serverUrl}/ArenaHub";
 
-        using var http = new HttpClient { BaseAddress = new Uri(serverUrl) };
-        var auth = new BotAuth(http, email, password);
-        int playerId = await auth.GetPlayerIdAsync(stoppingToken);
-
-        var signalRLogLevel = config.GetValue("SignalRLogLevel", LogLevel.Warning);
-        var connection = new HubConnectionBuilder()
-            .WithUrl(hubUrl, o => o.AccessTokenProvider = () => auth.GetTokenAsync(stoppingToken))
-            .ConfigureLogging(logging =>
-            {
-                logging.AddConsole();
-                logging.SetMinimumLevel(signalRLogLevel);
-            })
-            .WithAutomaticReconnect()
-            .Build();
-
-        connection.Closed += error =>
+        var snapshotChannel = Channel.CreateBounded<GridSnapshot>(new BoundedChannelOptions(1)
         {
+            FullMode = BoundedChannelFullMode.DropOldest,
+            SingleReader = true
+        });
+        var eventChannel = Channel.CreateUnbounded<IReadOnlyList<Event>>(new UnboundedChannelOptions
+        {
+            SingleReader = true
+        });
+
+        void OnLeaderboard(LeaderboardEntry[] top5)
+        {
+            var summary = string.Join(", ", top5.Select(e => $"P{e.PlayerId}:{e.Kills}"));
+            Console.WriteLine($"[leaderboard] {summary}");
+        }
+
+        void OnMessage(string message)
+        {
+            Console.WriteLine($"[server] {message}");
+        }
+
+        void OnTick(GridSnapshot grid, IReadOnlyList<Event> events)
+        {
+            snapshotChannel.Writer.TryWrite(grid);
+            eventChannel.Writer.TryWrite(events);
+        }
+
+        void OnClosed(Exception? error)
+        {
+            snapshotChannel.Writer.TryComplete();
+            eventChannel.Writer.TryComplete();
+
             if (!stoppingToken.IsCancellationRequested)
             {
                 if (error is not null)
@@ -133,13 +63,28 @@ public class Worker(
                 }
                 lifetime.StopApplication();
             }
-            return Task.CompletedTask;
-        };
+        }
+
+        bool subscribed = false;
 
         try
         {
-            await StartAsync(connection, playerId, stoppingToken);
-            await Task.Delay(Timeout.Infinite, cancellationToken: stoppingToken);
+            int playerId = await AuthenticateAsync(serverUrl, email, password, stoppingToken);
+
+            connection.LeaderboardReceived += OnLeaderboard;
+            connection.MessageReceived += OnMessage;
+            connection.TickReceived += OnTick;
+            connection.Closed += OnClosed;
+            subscribed = true;
+
+            await connection.ConnectAsync(serverUrl, stoppingToken);
+
+            for (int i = 0; i < 10; i++)
+            {
+                await connection.SpawnAsync(stoppingToken);
+            }
+
+            await ProcessTicksAsync(snapshotChannel.Reader, eventChannel.Reader, playerId, stoppingToken);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -162,33 +107,131 @@ public class Worker(
         }
         finally
         {
-            if (connection.State != HubConnectionState.Disconnected)
+            if (subscribed)
+            {
+                connection.LeaderboardReceived -= OnLeaderboard;
+                connection.MessageReceived -= OnMessage;
+                connection.TickReceived -= OnTick;
+                connection.Closed -= OnClosed;
+            }
+
+            snapshotChannel.Writer.TryComplete();
+            eventChannel.Writer.TryComplete();
+
+            if (connection.State != ConnectionState.Disconnected)
             {
                 try
                 {
-                    await connection.StopAsync(CancellationToken.None);
+                    await connection.DisconnectAsync(CancellationToken.None);
                 }
                 catch
                 {
                     // Best-effort shutdown.
                 }
             }
-            await connection.DisposeAsync();
         }
     }
-    IEntityStrategy CreateStrategy(int counter)
+
+    private async Task<int> AuthenticateAsync(
+        string serverUrl, string email, string password, CancellationToken stoppingToken)
     {
-        if (counter % 2 == 0)
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
+            throw new InvalidOperationException("Auth:Email and Auth:Password must be non-empty.");
+
+        try
         {
-            Console.WriteLine($"Creating HunterStrategy for entity {counter}");
-            return new HunterStrategy();
+            await auth.LoginAsync(serverUrl, email, password, stoppingToken);
         }
-        else
+        catch (HttpRequestException ex) when (
+            ex.StatusCode == HttpStatusCode.Unauthorized &&
+            !ex.Message.Contains("locked out", StringComparison.OrdinalIgnoreCase))
         {
-            Console.WriteLine($"Creating RandomWalkerStrategy for entity {counter}");
-            return new RandomWalkerStrategy();
+            await auth.RegisterAsync(serverUrl, email, password, stoppingToken);
+            await auth.LoginAsync(serverUrl, email, password, stoppingToken);
         }
+
+        var (_, playerId) = await auth.GetMeAsync(stoppingToken);
+        return playerId;
+    }
+
+    private async Task ProcessTicksAsync(
+        ChannelReader<GridSnapshot> snapshotReader,
+        ChannelReader<IReadOnlyList<Event>> eventReader,
+        int playerId,
+        CancellationToken stoppingToken)
+    {
+        var monotonicCounter = 0;
+        var orchestrator = new EntityOrchestrator(playerId, (entityId, ex) =>
+        {
+            logger.LogError("Error in strategy for entity {EntityId}: {Message}", entityId, ex.Message);
+        });
+
+        await foreach (var grid in snapshotReader.ReadAllAsync(stoppingToken))
+        {
+            var events = new List<Event>();
+            while (eventReader.TryRead(out var batch))
+            {
+                events.AddRange(batch);
+            }
+
+            foreach (var ended in events.OfType<MatchEnded>())
+            {
+                Console.WriteLine($"[Match {ended.MatchId} ended at tick {ended.Tick}] Winner player: {ended.WinnerId}");
+            }
+
+            foreach (var joined in events
+                .OfType<EntityJoined>()
+                .Where(joined => joined.PlayerId == playerId))
+            {
+                IEntityStrategy strategy = CreateStrategy(monotonicCounter++);
+                orchestrator.AssignStrategy(joined.EntityId, strategy);
+                Console.WriteLine($"Assigned strategy to entity {joined.EntityId}");
+            }
+
+            var decisions = orchestrator.NextDecisions(grid, events);
+
+            foreach (var decision in decisions)
+            {
+                if (connection.State != ConnectionState.Connected || stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
+
+                try
+                {
+                    switch (decision)
+                    {
+                        case MoveDecision move:
+                            await connection.MoveAsync(move.EntityId, move.Direction, stoppingToken);
+                            break;
+
+                        case AttackDecision attack:
+                            await connection.AttackAsync(attack.EntityId, attack.Direction, stoppingToken);
+                            break;
+
+                        case SkipDecision skip:
+                            await connection.SkipAsync(skip.EntityId, stoppingToken);
+                            break;
+                    }
+                }
+                catch (InvalidOperationException)
+                {
+                    break;
+                }
+            }
+        }
+    }
+
+    private static readonly Func<IEntityStrategy>[] StrategyFactories =
+    [
+        () => new HunterStrategy(),
+        () => new RandomWalkerStrategy(),
+    ];
+
+    private static IEntityStrategy CreateStrategy(int counter)
+    {
+        var strategy = StrategyFactories[counter % StrategyFactories.Length]();
+        Console.WriteLine($"Creating {strategy.GetType().Name} for entity {counter}");
+        return strategy;
     }
 }
-
-

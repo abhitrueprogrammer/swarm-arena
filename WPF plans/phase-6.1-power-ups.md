@@ -54,7 +54,7 @@ Updated with Claude's Phase 6.1 design/bug review: upgraded from timid 2–3 s b
 - `src/Arena.Contracts/GridSnapshot.cs` — add optional `PowerUps` list to `GridSnapshot` and optional `ActiveBuff` / `BuffTicksRemaining` to `EntitySnapshot` (preserving all existing 9-arg / 3-arg call sites and JSON payloads).
 - `src/Arena.Contracts/Grid.cs` — pass `entity.ActiveBuff` / `entity.BuffTicksRemaining` in `CreateSnapshot(...)` and accept optional `IReadOnlyList<PowerUpSnapshot>? powerUps`.
 - `src/Arena.Core/Arena.cs` — weighted power-up pool, central 16×16 spawn helper, Phase 2 pickup + `ShockwaveCore` arming/queueing, Phase 3 `WhirlwindBlade` / `PiercingLance` / `AegisPlating` / `ShockwaveCore` resolution, Phase 4 `ClearBuff()` on death, Phase 5 exact order (respawn → tick buffs → arm/expire pickups → spawn), `ResetBoard()` cleanup.
-- `src/Arena.Desktop/Controls/ArenaGridCanvas.cs` — distinct geometric pickup icons, arming countdown ring for `ShockwaveCore`, thick draining buff rings on entities, **~250 ms (5-tick) VFX persistence** for lance beams / whirlwind slashes / shockwave blasts, hover tooltips, match-reset cleanup.
+- `src/Arena.Desktop/Controls/ArenaGridCanvas.cs` — distinct geometric pickup icons, arming countdown ring for `ShockwaveCore`, thick draining buff rings on entities, hover tooltips, match-reset cleanup. *(250 ms beam/slash/blast fade-out effects belong with Phase 4's `TransientVisualEffect` — see [phase-4-telemetry-and-effects.md](file:///D:/git/sexy_sexy_arena/WPF%20plans/phase-4-telemetry-and-effects.md) — rather than building a second VFX queue here.)*
 - `src/Arena.Desktop/ViewModel/EventFeedViewModel.cs` — format `PowerUpSpawned`, `PowerUpPicked`, `PowerUpExpired`, and `BuffExpired` (`Mine` filter catches owned `PowerUpPicked` and `BuffExpired`).
 - `tests/Arena.Core.Tests/PowerUpTests.cs` *(new)* — deterministic unit tests for all 5 power-ups, edge cases, order independence, serialization, and replay determinism.
 
@@ -200,9 +200,9 @@ Updated with Claude's Phase 6.1 design/bug review: upgraded from timid 2–3 s b
      - `AegisPlating`: cyan (`#06B6D4`) shield hexagon
      - `ShockwaveCore`: red/rose (`#EF4444`) concentric rings (pulsing while `ArmingTicksRemaining > 0` with a faint `5×5` danger outline)
    - Draw **thick, type-colored draining arc/ring** around entities with `ActiveBuff != None` proportional to `BuffTicksRemaining / 100.0`.
-   - Maintain a short **~250 ms (5-tick) transient VFX queue** driven by `EntityHitEvent.Source` (`PiercingLance` beam line, `Whirlwind` 3×3 flash, `Shockwave` 5×5 expanding square, `Reflect` cyan spark).
-   - Clear cached VFX/pickup state on `MatchStarted` / `MatchEnded` (since IDs reset to `0`).
+   - Clear cached pickup/hover state on `MatchStarted` / `MatchEnded` (since IDs reset to `0`).
    - Add hover tooltip for pickup type + arming/TTL seconds remaining and entity buff remaining.
+   - *Follow-up (Phase 4 `TransientVisualEffect`, not built yet):* once Phase 4's unified `TransientVisualEffect` + `DispatcherTimer` fade-out lands, feed `EntityHitEvent.Source` into it for ~250 ms `PiercingLance` beam lines, `Whirlwind` 3×3 flashes, `Shockwave` 5×5 expanding squares, and `Reflect` sparks.
 
 2. **`src/Arena.Desktop/ViewModel/EventFeedViewModel.cs`:**
    - Format `PowerUpSpawned`, `PowerUpPicked` (showing `ReplacedBuff` if overwritten), `PowerUpExpired`, and `BuffExpired`.
@@ -231,6 +231,6 @@ Updated with Claude's Phase 6.1 design/bug review: upgraded from timid 2–3 s b
 | **Contracts & Events** (`PowerUp.cs`, `Entity.cs`, `Events.cs`, `GridSnapshot.cs`, `Grid.cs`) | **~30–45 min** | Small, clean records + backward-compat defaults. |
 | **Simulation Core** (`Arena.cs`) | **~1.5–2 hours** | Weighted central spawn, arming `ShockwaveCore`, `WhirlwindBlade`, `PiercingLance`, `AegisPlating`, `ApplyHit`, Phase 5 order, `ResetBoard`. |
 | **Unit Tests** (`PowerUpTests.cs`) | **~1 hour** | Covers all 5 power-ups, off-by-one duration, order independence, friendly fire, determinism, JSON compat. |
-| **Desktop UI & VFX** (`ArenaGridCanvas.cs`, `EventFeedViewModel.cs`) | **~1–1.5 hours** | Icons, draining rings, arming telegraph, ~250 ms beam/blast VFX, event feed, tooltip. |
+| **Desktop UI** (`ArenaGridCanvas.cs`, `EventFeedViewModel.cs`) | **~30–45 min** | Icons, draining rings, arming ring, event feed, tooltip. *(250 ms beam/blast FX deferred to Phase 4's `TransientVisualEffect`.)* |
 | **Manual Playtest & Tuning** | **~30 min** | Verify live 10v10 readability and tick speed at 20 Hz. |
-| **Total** | **~4.5–6 hours** (half a day focused work) | Backend + tests alone (playable via bots/logs before fancy VFX): **~3–3.5 hours**. |
+| **Total** | **~4–5 hours** | Backend + tests alone (before UI): **~3–3.5 hours**. |
