@@ -30,6 +30,7 @@ public class ArenaConnectionService(ILogger<ArenaConnectionService> logger, IAre
     /// <inheritdoc />
     public event Action<string>? MessageReceived;
 
+    private CancellationTokenSource? _connectionCts;
     /// <summary>
     /// Connects to <c>/ArenaHub</c> on <paramref name="serverUrl"/> using bearer tokens from <see cref="IArenaAuthService"/>
     /// and enables automatic reconnect. Disposes the hub connection and resets <see cref="State"/> to
@@ -39,8 +40,12 @@ public class ArenaConnectionService(ILogger<ArenaConnectionService> logger, IAre
     /// <param name="ct">Token to cancel connection startup.</param>
     public async Task ConnectAsync(string serverUrl, CancellationToken ct = default)
     {
+        CancelAndDisposeConnectionCts();
+        var connectionCts = new CancellationTokenSource();
+        _connectionCts = connectionCts;
+        var token = connectionCts.Token;
         _connection = new HubConnectionBuilder()
-   .WithUrl(serverUrl.TrimEnd('/') + "/ArenaHub", o => o.AccessTokenProvider = () => authService.GetAccessTokenAsync(CancellationToken.None))
+   .WithUrl(serverUrl.TrimEnd('/') + "/ArenaHub", o => o.AccessTokenProvider = () => authService.GetAccessTokenAsync(token))
    .ConfigureLogging(logging =>
    {
        logging.SetMinimumLevel(LogLevel.Information);
@@ -57,6 +62,7 @@ public class ArenaConnectionService(ILogger<ArenaConnectionService> logger, IAre
         }
         catch
         {
+            CancelAndDisposeConnectionCts();
             await _connection.DisposeAsync();
             _connection = null;
             ChangeState(ConnectionState.Disconnected);
@@ -147,6 +153,7 @@ public class ArenaConnectionService(ILogger<ArenaConnectionService> logger, IAre
     /// <inheritdoc />
     public async Task DisconnectAsync(CancellationToken ct = default)
     {
+        CancelAndDisposeConnectionCts();
         if (_connection is not null)
         {
             ChangeState(ConnectionState.Disconnected);
@@ -163,12 +170,22 @@ public class ArenaConnectionService(ILogger<ArenaConnectionService> logger, IAre
     /// </summary>
     public async ValueTask DisposeAsync()
     {
+        CancelAndDisposeConnectionCts();
         if (_connection is not null)
         {
             ChangeState(ConnectionState.Disconnected);
             await _connection.DisposeAsync();
             _connection = null;
         }
+    }
+
+    private void CancelAndDisposeConnectionCts()
+    {
+        var cts = Interlocked.Exchange(ref _connectionCts, null);
+        if (cts is null) return;
+        try { cts.Cancel(); }
+        catch (ObjectDisposedException) { }
+        cts.Dispose();
     }
     private void ChangeState(ConnectionState newState)
     {
