@@ -13,5 +13,6 @@
     <Project Path="tests/Arena.Client.Tests/Arena.Client.Tests.csproj" />
     <Project Path="tests/Arena.Core.Tests/Arena.Core.Tests.csproj" />
     <Project Path="tests/Arena.Desktop.Tests/Arena.Desktop.Tests.csproj" />
+    <Project Path="tests/Arena.Server.Tests/Arena.Server.Tests.csproj" />
   </Folder>
 </Solution>

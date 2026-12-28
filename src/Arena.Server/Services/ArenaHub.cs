@@ -8,12 +8,13 @@ using Microsoft.AspNetCore.SignalR;
 [Authorize]
 public sealed class ArenaHub(
     ChannelWriter<Command> commandWriter,
-    ILogger<ArenaHub> logger
+    ILogger<ArenaHub> logger,
+    PlayerConnectionTracker connectionTracker
 ) : Hub<IArenaClient>
 {
     public override async Task OnConnectedAsync()
     {
-        var playerId = GetPlayerId(); 
+        var playerId = GetPlayerId();
 
         if (playerId is null)
         {
@@ -22,10 +23,10 @@ public sealed class ArenaHub(
             return;
         }
 
+        connectionTracker.OnConnected(playerId.Value, Context.ConnectionId);
         await Groups.AddToGroupAsync(
             Context.ConnectionId,
             playerId.Value.ToString());
-
         await Clients.Caller.ReceiveMessage(
             $"Connected to Arena as Player {playerId}");
 
@@ -43,10 +44,10 @@ public sealed class ArenaHub(
 
         if (playerId is not null)
         {
+            connectionTracker.OnDisconnected(playerId.Value, Context.ConnectionId);
             await Groups.RemoveFromGroupAsync(
                 Context.ConnectionId,
                 playerId.Value.ToString());
-
             logger.LogInformation(
                 "Player {PlayerId} disconnected.",
                 playerId);

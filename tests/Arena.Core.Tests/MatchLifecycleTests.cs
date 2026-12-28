@@ -78,6 +78,87 @@ public class MatchLifecycleTests
     }
 
     [Fact]
+    public void DisconnectPlayerCommand_RemovesOnlyTargetPlayerEntitiesAndEmitsEvents()
+    {
+        var arena = new ArenaObject(42);
+        var (grid1, _) = arena.Step(TickCommands.Collapse(new Command[]
+        {
+            new JoinCommand(playerId: 1),
+            new JoinCommand(playerId: 1),
+            new JoinCommand(playerId: 2)
+        }));
+
+        var player1Entities = grid1.Entities.Where(e => e.PlayerId == 1).ToList();
+        var player2Entity = grid1.Entities.Single(e => e.PlayerId == 2);
+        Assert.Equal(2, player1Entities.Count);
+
+        var (grid2, evts2) = arena.Step(TickCommands.Collapse(new Command[]
+        {
+            new DisconnectPlayerCommand(playerId: 1)
+        }));
+
+        var removedIds = evts2.OfType<EntityRemoved>().Select(e => e.EntityId).OrderBy(id => id).ToList();
+        Assert.Equal(player1Entities.Select(e => e.Id).OrderBy(id => id).ToList(), removedIds);
+
+        foreach (var removed in player1Entities)
+        {
+            Assert.Null(grid2.GetEntityAt(removed.X, removed.Y));
+        }
+
+        var remaining = Assert.Single(grid2.Entities);
+        Assert.Equal(player2Entity.Id, remaining.Id);
+        Assert.Equal(2, remaining.PlayerId);
+    }
+
+    [Fact]
+    public void DisconnectPlayerCommand_RemovesDeadEntityOfPlayer()
+    {
+        var arena = new ArenaObject(18);
+        arena.Step(TickCommands.Collapse(new Command[]
+        {
+            new JoinCommand(playerId: 1), // E0
+            new JoinCommand(playerId: 2)  // E1
+        }));
+
+        // E0 kills E1 at tick 11 (E1 is removed from grid but still in _entities)
+        for (int t = 2; t <= 11; t++)
+        {
+            arena.Step(TickCommands.Collapse(new Command[]
+            {
+                new AttackCommand(1, 0, Direction.Up)
+            }));
+        }
+
+        var (gridAfterDisconnect, evts) = arena.Step(TickCommands.Collapse(new Command[]
+        {
+            new DisconnectPlayerCommand(playerId: 2)
+        }));
+
+        var removed = Assert.Single(evts.OfType<EntityRemoved>());
+        Assert.Equal(1, removed.EntityId);
+        Assert.Single(gridAfterDisconnect.Entities);
+        Assert.Equal(0, gridAfterDisconnect.Entities[0].Id);
+    }
+
+    [Fact]
+    public void DisconnectPlayerCommand_WithNoEntities_EmitsNothing()
+    {
+        var arena = new ArenaObject(42);
+        arena.Step(TickCommands.Collapse(new Command[]
+        {
+            new JoinCommand(playerId: 1)
+        }));
+
+        var (grid, evts) = arena.Step(TickCommands.Collapse(new Command[]
+        {
+            new DisconnectPlayerCommand(playerId: 999)
+        }));
+
+        Assert.Empty(evts.OfType<EntityRemoved>());
+        Assert.Single(grid.Entities);
+    }
+
+    [Fact]
     public void MatchEnd_EmitsMatchEndedAtTick6000()
     {
         var arena = new ArenaObject(18);

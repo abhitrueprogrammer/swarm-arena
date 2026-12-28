@@ -47,6 +47,8 @@ builder.Services.AddSingleton(
 // One shared mutable arena instance.
 
 builder.Services.AddSingleton<ArenaObject>();
+builder.Services.AddSingleton<PlayerConnectionTracker>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<PlayerConnectionTracker>());
 
 // boardcasters
 builder.Services.AddHostedService<ArenaBroadcaster>();

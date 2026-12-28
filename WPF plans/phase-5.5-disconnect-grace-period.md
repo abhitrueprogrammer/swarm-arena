@@ -56,3 +56,6 @@ Implements the 10-second rejoin window already specified in `ROADMAP.md` so brie
 - Live test: connect a client and spawn bots, disconnect for `< 10s` and reconnect — confirm entities remain intact.
 - Disconnect for `> 10s` — confirm `EntityRemoved` fires for each owned entity and they no longer appear in the current or next match.
 - Connect two clients on the same account, close one — confirm entities stay alive while the second client remains connected.
+
+## Follow-up Notes
+- Optionally add an explicit hub call later so intentional logout can enqueue `DisconnectPlayerCommand` immediately instead of waiting for the 10-second disconnect grace period.

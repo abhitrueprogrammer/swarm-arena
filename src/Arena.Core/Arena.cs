@@ -235,6 +235,14 @@ public class ArenaObject
                     RemoveEntity(entityToRemove);
                 }
                 break;
+            case DisconnectPlayerCommand disconnectPlayerCommand:
+                foreach (var entity in _entities.Values
+                    .Where(e => e.PlayerId == disconnectPlayerCommand.PlayerId)
+                    .ToList())
+                {
+                    RemoveEntity(entity);
+                }
+                break;
             default:
                 throw new ArgumentException($"Unknown lifecycle command type: {command.GetType().Name}");
         }

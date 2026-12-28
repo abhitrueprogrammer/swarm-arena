@@ -43,6 +43,9 @@ public class CommandTests
         var disconnect = new DisconnectCommand(playerId: 200, entityId: 3);
         Assert.Equal(200, disconnect.PlayerId);
         Assert.Equal(3, disconnect.EntityId);
+
+        var disconnectPlayer = new DisconnectPlayerCommand(playerId: 300);
+        Assert.Equal(300, disconnectPlayer.PlayerId);
     }
 
     [Fact]
@@ -53,14 +56,16 @@ public class CommandTests
             new JoinCommand(1),
             new MoveCommand(playerId: 1, entityId: 10, Direction.Up),
             new DisconnectCommand(playerId: 2, entityId: 20),
+            new DisconnectPlayerCommand(playerId: 3),
             new AttackCommand(playerId: 2, entityId: 20, Direction.Down)
         };
 
         var tickCmds = TickCommands.Collapse(drained);
 
-        Assert.Equal(2, tickCmds.Lifecycle.Count);
+        Assert.Equal(3, tickCmds.Lifecycle.Count);
         Assert.IsType<JoinCommand>(tickCmds.Lifecycle[0]);
         Assert.IsType<DisconnectCommand>(tickCmds.Lifecycle[1]);
+        Assert.IsType<DisconnectPlayerCommand>(tickCmds.Lifecycle[2]);
 
         Assert.Equal(2, tickCmds.Actions.Count);
         Assert.IsType<MoveCommand>(tickCmds.Actions[10]);

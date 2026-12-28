@@ -56,3 +56,7 @@ public sealed class DisconnectCommand : LifecycleCommand
         EntityId = entityId;
     }
 }
+public sealed class DisconnectPlayerCommand : LifecycleCommand
+{
+    public DisconnectPlayerCommand(int playerId) : base(playerId) { }
+}
