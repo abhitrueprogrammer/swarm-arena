@@ -67,7 +67,7 @@ public class ArenaObject
         if (tick == _matchDurationTicks)
         {
             var winner = GetWinner();
-            Emit(new MatchEnded(tick, winner ?? 0 , _matchId));
+            Emit(new MatchEnded(tick, winner ?? 0, _matchId));
             ResetBoard(); //btw this is why functions matter, I don't care here how the board is reset, it is reset that info is enough for me
 
         }
@@ -302,23 +302,43 @@ public class ArenaObject
     }
     private void Mark0HealthEntitiesAsDead()
     {
-        foreach (var entity in _entities.Values.Where(e => e.Health <= 0 && e.IsAlive).ToList())
+        var dyingEntities = _entities.Values.Where(e => e.Health <= 0 && e.IsAlive).ToList();
+        if (dyingEntities.Count == 0)
+            return;
+
+        var hitsByVictim = _tickEvents.OfType<EntityHitEvent>().ToLookup(h => h.VictimId);
+
+        // Pass 1: credit kills before MarkDead so mutual kills don't throw on dead attackers
+        foreach (var entity in dyingEntities)
+        {
+            List<int> killerIds = new List<int>();
+            List<int> killerPlayerIds = new List<int>();
+            HashSet<int> creditedPlayerIds = new HashSet<int>();
+
+            foreach (var hit in hitsByVictim[entity.Id])
+            {
+                if (hit.AttackerPlayerId == entity.PlayerId)
+                    continue;
+
+                if (!creditedPlayerIds.Add(hit.AttackerPlayerId))
+                    continue;
+
+                if (_entities.TryGetValue(hit.AttackerId, out var attacker) && attacker.IsAlive)
+                {
+                    attacker.RecordKill();
+                    killerIds.Add(hit.AttackerId);
+                    killerPlayerIds.Add(hit.AttackerPlayerId);
+                }
+            }
+
+            Emit(new EntityDeathEvent(tick, entity.Id, killerIds.ToArray(), entity.PlayerId, killerPlayerIds.ToArray()));
+        }
+
+        // Pass 2: remove from grid and mark dead
+        foreach (var entity in dyingEntities)
         {
             _grid.Remove(entity);
             entity.MarkDead(tick);
-            List<int> attackerId = new List<int>();
-            List<int> attackerPlayerIds = new List<int>();
-            foreach (EntityHitEvent entityHitEvent in _tickEvents.OfType<EntityHitEvent>().ToArray())
-            {
-                if (entityHitEvent.VictimId == entity.Id)
-                {
-                    attackerId.Add(entityHitEvent.AttackerId);
-                    attackerPlayerIds.Add(entityHitEvent.AttackerPlayerId);
-
-                }
-            }
-            Emit(new EntityDeathEvent(tick, entity.Id, attackerId.ToArray(), entity.PlayerId, attackerPlayerIds.ToArray()));
-
         }
     }
 
@@ -386,14 +406,9 @@ public class ArenaObject
 
         }
 
-        if (target.Health <= 0)
-        {
-            attacker.RecordKill();
-        }
-        else
-        {
-            Console.WriteLine($"Entity {attacker.Id} attacked Entity {target.Id}. Target's health is now {target.Health}.");
-        }
+
+        Console.WriteLine($"Entity {attacker.Id} attacked Entity {target.Id}. Target's health is now {target.Health}.");
+
         Emit(new EntityHitEvent(tick, attacker.Id, target.Id, attacker.AttackPower, attacker.PlayerId, target.PlayerId));
 
     }
