@@ -106,12 +106,14 @@ namespace Arena.Desktop.ViewModel
                 {
                     LatestSnapshot = grid;
                 }
+
                 RefreshSelectedEntity();
                 TickReceived?.Invoke(grid, events, _trackedEntities);
             }
         }
         private void ApplyTickStates(GridSnapshot? grid, IReadOnlyList<Event> events)
         {
+            if (grid is not null && grid.MatchId > 0) MatchId = grid.MatchId;
             foreach (var ev in events)
             {
                 switch (ev)
@@ -199,6 +201,7 @@ namespace Arena.Desktop.ViewModel
 
             if (grid is not null)
             {
+                MatchId = grid.MatchId;
                 foreach (var e in grid.Entities)
                 {
                     _trackedEntities[e.Id] = new TrackedEntity(
@@ -207,6 +210,7 @@ namespace Arena.Desktop.ViewModel
                         DiedAtTick: null);
                 }
             }
+
         }
     }
 }

@@ -65,11 +65,27 @@
                     <TextBlock Text="{Binding Username}"
                             Foreground="White"
                             Margin="0,0,12,0"/>
-                    <TextBlock Text="{Binding Arena.LocalPlayerId}"
-                            Foreground="White"
-                            Margin="0,0,12,0"/>
-                    <TextBlock Text="{Binding Arena.MatchId}"
-                            Foreground="White"/>
+                    <Border Background="#FF3A3A3A"
+                            CornerRadius="10"
+                            Padding="8,3"
+                            Margin="0,0,8,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Player "
+                                    Foreground="#FFBDBDBD"/>
+                            <TextBlock Text="{Binding Arena.LocalPlayerId}"
+                                    Foreground="White"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Background="#FF3A3A3A"
+                            CornerRadius="10"
+                            Padding="8,3">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Match "
+                                    Foreground="#FFBDBDBD"/>
+                            <TextBlock Text="{Binding Arena.MatchId}"
+                                    Foreground="White"/>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
 
                 <StackPanel Grid.Column="3"

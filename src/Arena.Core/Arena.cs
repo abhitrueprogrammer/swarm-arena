@@ -127,7 +127,7 @@ public class ArenaObject
 
         // After 100 ticks, put power-ups on the grid
         // Publish
-        return (_grid.CreateSnapshot() with { Tick = tick }, _tickEvents.ToArray());
+        return (_grid.CreateSnapshot() with { Tick = tick, MatchId = _matchId }, _tickEvents.ToArray());
     }
 
     public void StartMatch()
