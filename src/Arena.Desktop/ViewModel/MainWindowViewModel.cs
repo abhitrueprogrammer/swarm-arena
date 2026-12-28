@@ -1,4 +1,5 @@
-﻿using Arena.Desktop.Services;
+﻿using Arena.Contracts;
+using Arena.Desktop.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System;
@@ -75,7 +76,10 @@ namespace Arena.Desktop.ViewModel
         {
             Arena.ClearTrackedEntities();
 Arena.MatchTimeRemainingText = string.Empty;
-            Arena.LatestSnapshot = new Arena.Contracts.GridSnapshot(32, 32, []);
+            Arena.LatestSnapshot = new GridSnapshot(
+                GameRules.GridWidth,
+                GameRules.GridHeight,
+                []);
             Arena.LocalPlayerId = 0;
             Arena.SelectedEntityId = null;
             Arena.SelectedEntity = null;

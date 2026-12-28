@@ -1,70 +1,53 @@
 # Phase 6.1: Power-Ups (`Arena.Contracts` / `Arena.Core` / `Arena.Desktop`)
 
-Implements deterministic, tick-driven power-ups on the 32×32 arena (replaces the placeholder comment in `Arena.cs` and the stale unused event records in `Events.cs`).
-
-Updated with Claude's Phase 6.1 design/bug review: upgraded from timid 2–3 s buffs to high-impact **5-second** power-ups calibrated for a **no-cooldown 20 Hz** brawl (where 100 HP dies in 0.5 s / 10 ticks of base attacks).
+Implements deterministic, tick-driven power-ups on the 32×32 arena, replacing the placeholder comment in [Arena.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.cs#L125) and the stale unused event records in [Events.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Contracts/Events.cs#L96-L120).
 
 ---
 
-## Design Decisions & Rule Baseline
+## Rules & Roster
 
-### Final 5 MVP Power-Ups
+All effects assume `BaseAttackPower = 10`, `MaxHealth = 100`, and no attack cooldown at 20 Hz (50 ms ticks).
 
-| Type | Effect (all at `BaseAttackPower = 10`) | Duration | Spawn Weight | Spawn Zone |
+| Type | Effect | Duration | Weight | Spawn Zone |
 |---|---|---|---|---|
-| **`RepairKit`** (1) | Instant **`+50 HP`**, capped at 100. **Consumed even at 100 HP** (keeps empty-tile invariant & allows denial). Does **not** use the timed buff slot. | Instant | **30%** | Full 32×32 |
-| **`WhirlwindBlade`** (2) | Any `AttackCommand` hits **all 8 surrounding enemy tiles** (1 hit per enemy, regardless of facing direction). Hard counter to `Surround Pack`. | **100 ticks** (5.0 s) | **20%** | Full 32×32 |
+| **`RepairKit`** (1) | Instant **`+50 HP`**, capped at 100. Consumed even at 100 HP. Does not use the timed buff slot. | Instant | **30%** | Full 32×32 |
+| **`WhirlwindBlade`** (2) | `AttackCommand` hits **all 8 surrounding enemies** (1 hit each, ignores facing). | **100 ticks** (5.0 s) | **20%** | Full 32×32 |
 | **`PiercingLance`** (3) | `AttackCommand` hits **every enemy in the cardinal line to the board edge** for `10` dmg (skips empty & allied tiles). | **100 ticks** (5.0 s) | **20%** | Central 16×16 (`X,Y ∈ [8..23]`) |
-| **`AegisPlating`** (4) | Takes **50% incoming damage** (`(dmg + 1) / 2` = `5` vs base 10) and reflects **100% of raw damage** (`10`) back to opposing attacker. Non-recursive (never reflects a reflect or shockwave). | **100 ticks** (5.0 s) | **20%** | Central 16×16 (`X,Y ∈ [8..23]`) |
-| **`ShockwaveCore`** (5) | Spawns with a **40-tick (2.0 s) arming countdown** telegraph. Once armed, pickup queues a blast for **Phase 3** (after all movement) dealing **`40` dmg** to all alive **enemies** in a `5×5` square (`\|dx\| <= 2 && \|dy\| <= 2`). | Instant (40-tick arm) | **10%** | Central 16×16 (`X,Y ∈ [8..23]`) |
+| **`ReflectShield`** (4) | Takes **50% incoming dmg** (`(dmg + 1) / 2` = `5` vs base 10) and reflects **100% raw dmg** (`10`) back to the attacker per hit (e.g., hitting 3 shielded enemies reflects `30` total). Non-recursive (never reflects `Reflect` or `Shockwave`). | **100 ticks** (5.0 s) | **20%** | Central 16×16 (`X,Y ∈ [8..23]`) |
+| **`ShockwaveCore`** (5) | Spawns with a **40-tick (2.0 s) arming countdown**. Once armed, pickup queues a blast for Phase 3 dealing **`40` dmg** to all alive **enemies** in a `5×5` square (`\|dx\| <= 2 && \|dy\| <= 2`). | Instant (40-tick arm) | **10%** | Central 16×16 (`X,Y ∈ [8..23]`) |
 
-### Previously Considered / Deferred / Rejected
-
-| Power-Up | Verdict | Rationale |
-|---|---|---|
-| **Overcharge** (2× dmg, 40 ticks) | **Replaced by `WhirlwindBlade`** | Strong numerically, but dull visually (just a bigger number) compared to an 8-neighbor anti-surround cleave. |
-| **StaticPlating** (50% reflect, 50 ticks) | **Upgraded to `AegisPlating`** | 50% reflect with no mitigation still died in 4 ticks against 3 attackers; 50% DR + 100% raw reflect makes crowd diving actually work. |
-| **RailLance** (2-tile line, 60 ticks) | **Upgraded to `PiercingLance`** | 1 extra tile was nearly invisible to spectators; full-line beam to board edge creates unmistakable counterplay and visuals. |
-| **Siphon Core** (lifesteal up to 150 HP) | **Deferred (Phase 6.2/6.3)** | Cool raid-boss mechanic; requires net damage/healing ordering before death checks. |
-| **Bounty Crown** (+1 bonus kill on kills / +2 on death) | **Deferred (Phase 6.2/6.3)** | Great spectator objective; needs entity-level crown scoring in `Mark0HealthEntitiesAsDead()`. |
-| **Haste** (+1 extra tile/tick) | **Rejected** | Breaks single-step `FindContestedTiles` invariants (mid-path collisions, crossing paths). |
-
-### Key System Rules
-
-| Rule | Decision | Rationale |
-|---|---|---|
-| **Attack cooldown** | **Confirmed: none** (20 Hz / 50 ms) | `100 HP` dies in 10 ticks (0.5 s) of 1 attacker — justifies `+50 HP` heal and `100`-tick (5 s) timed buffs. |
-| **Friendly fire** | **Keep enabled on regular melee** (explicit user decision) | Phase 4 already blocks same-player *kill credit* (`Mark0HealthEntitiesAsDead()`). Power-up AoE/beam/reflect effects (`WhirlwindBlade`, `PiercingLance`, `AegisPlating`, `ShockwaveCore`) affect **enemies only** so bots don't accidentally team-wipe allied formations. |
-| **Buff slots** | **Single timed slot** (`ActiveBuff` + `BuffTicksRemaining`) | Flat, allocation-free `EntitySnapshot`. Same buff refreshes duration; different timed buff replaces the old one (reported via `ReplacedBuff` on `PowerUpPicked`). Instant `RepairKit` and `ShockwaveCore` never touch the buff slot. |
-| **Duration tick math** *(bug fixed!)* | **Initialize to exact `D` (`100`) in Phase 2** | Previous `D + 1` draft caused **`D + 1`** combat phases (`D+1` down to `1`). Initializing to `D` gives combat on the pickup tick (`D`) + Phase 5 decrements to `D - 1` for the published snapshot (exact remaining swings left) = **exact `D` total combat phases**. |
-| **`AttackPower` derivation** | **Derive from `ActiveBuff`** (no stored mutable multiplier) | Eliminates stale-multiplier bugs permanently. Today all buffs use `BaseAttackPower = 10` (future damage buffs plug into one getter). |
-| **Spawn cadence, TTL, cap** | **Every `40` ticks (2 s), `200`-tick TTL (10 s), max `5` active** | Expire-before-spawn order hits cap 5 at tick 200, expires #1 and spawns #6 at tick 240. Newly spawned pickups never lose a tick immediately. |
-| **Empty-tile invariant** | **No entity or pickup spawns on another entity or pickup** | Use `TryGetRandomFreeCellExcludingPowerUps` in `AddEntity`, `RespawnEntity`, `StartMatch`, and `SpawnPowerUp`. Full-HP bots **still consume `RepairKit`**. |
-| **Order independence** | **Check `target.IsAlive`, never `Health > 0`** | Prevents earlier attacks in the same tick from zeroing a target mid-loop and changing `PiercingLance` / `WhirlwindBlade` / `ShockwaveCore` hits. `IsAlive` flips only in Phase 4. |
-| **Contested pickup deadlock** | **Keep standard contested cancel for Phase 6.1** | Same rule as empty tiles; bots coordinate or disengage. *(Optional Phase 6.3 tweak: seeded winner on pickup tiles.)* |
-| **Reset safety** | **Clear `_powerUps` & `_pendingShockwaves` *before* placing bots** | Reset `_nextPowerUpId = 0` inside `ResetBoard()`. Desktop UI wipes VFX/pickup state on `MatchStarted` / `MatchEnded` so reused IDs never collide. |
+### Core Invariants
+- **Single timed buff slot:** `ActiveBuff? Buff` (`Type`, `TicksRemaining`). Same buff refreshes duration; a different timed buff replaces the old one (reported via `PowerUpPicked.ReplacedBuff`). `RepairKit` and `ShockwaveCore` never touch the slot.
+- **Exact duration math:** initialize `Buff = new ActiveBuff(type, 100)` (exact `100`, not `101`). Pickup tick runs combat with `100`, Phase 5 decrements to `99` for the published snapshot → **exact `100` combat phases**.
+- **Friendly fire:** regular melee stays as-is (deals damage; `Arena.cs` `Mark0HealthEntitiesAsDead()` already blocks same-player kill credit). Power-up AoE/beam/reflect effects hit **enemies only**.
+- **Spawn cadence, TTL, cap:** spawn every `40` ticks (2 s), `200`-tick TTL (10 s, counting only after armed), max `5` active. Expire *before* spawn so new pickups never lose a tick immediately (hits cap 5 at tick 200; expires #1 and spawns #6 at tick 240).
+- **Empty-tile invariant:** no entity or pickup spawns on another entity or pickup. Contested pickup moves follow normal contested-cancel rules.
+- **Order independence:** check `target.IsAlive`, never `Health > 0`, throughout Phase 3 (`IsAlive` flips only in Phase 4).
 
 ---
 
 ## Files to Create / Update
 
-- `src/Arena.Contracts/PowerUp.cs` *(new)* — `PowerUpType`, `DamageSource` (serialized as strings via `JsonStringEnumConverter`), `PowerUpSnapshot` (with `ArmingTicksRemaining`).
-- `src/Arena.Contracts/Entity.cs` — `BaseAttackPower = 10`, `MaxHealth = 100`, derived `AttackPower`, `ActiveBuff` / `BuffTicksRemaining`, `Heal(int)`, `ApplyBuff(...)`, `ClearBuff()`, `TickBuff()` returning `bool expired`; reset buffs in `Respawn()` and `ResetEntityStats()`.
-- `src/Arena.Contracts/Events.cs` — replace stale `PowerUpSpawned` / `PowerUpPicked` records; add `PowerUpExpired` (map despawn) and `BuffExpired` (buff ended on entity); add `ReplacedBuff` on `PowerUpPicked`; add `DamageSource Source = DamageSource.Melee` on `EntityHitEvent`.
-- `src/Arena.Contracts/GridSnapshot.cs` — add optional `PowerUps` list to `GridSnapshot` and optional `ActiveBuff` / `BuffTicksRemaining` to `EntitySnapshot` (preserving all existing 9-arg / 3-arg call sites and JSON payloads).
-- `src/Arena.Contracts/Grid.cs` — pass `entity.ActiveBuff` / `entity.BuffTicksRemaining` in `CreateSnapshot(...)` and accept optional `IReadOnlyList<PowerUpSnapshot>? powerUps`.
-- `src/Arena.Core/Arena.cs` — weighted power-up pool, central 16×16 spawn helper, Phase 2 pickup + `ShockwaveCore` arming/queueing, Phase 3 `WhirlwindBlade` / `PiercingLance` / `AegisPlating` / `ShockwaveCore` resolution, Phase 4 `ClearBuff()` on death, Phase 5 exact order (respawn → tick buffs → arm/expire pickups → spawn), `ResetBoard()` cleanup.
-- `src/Arena.Desktop/Controls/ArenaGridCanvas.cs` — distinct geometric pickup icons, arming countdown ring for `ShockwaveCore`, thick draining buff rings on entities, hover tooltips, match-reset cleanup. *(250 ms beam/slash/blast fade-out effects belong with Phase 4's `TransientVisualEffect` — see [phase-4-telemetry-and-effects.md](file:///D:/git/sexy_sexy_arena/WPF%20plans/phase-4-telemetry-and-effects.md) — rather than building a second VFX queue here.)*
-- `src/Arena.Desktop/ViewModel/EventFeedViewModel.cs` — format `PowerUpSpawned`, `PowerUpPicked`, `PowerUpExpired`, and `BuffExpired` (`Mine` filter catches owned `PowerUpPicked` and `BuffExpired`).
-- `tests/Arena.Core.Tests/PowerUpTests.cs` *(new)* — deterministic unit tests for all 5 power-ups, edge cases, order independence, serialization, and replay determinism.
+- `src/Arena.Contracts/GameRules.cs` *(done)* — centralized timing, grid, entity, and power-up constants shared across `Arena.Contracts`, `Arena.Core`, `Arena.Desktop`, `Arena.Server`, and tests.
+- `src/Arena.Contracts/PowerUp.cs` *(done)* — `PowerUpType`, `DamageSource`, `ActiveBuff`, `PowerUpSnapshot`, `PowerUpTypeExtensions.IsTimedBuff()`.
+- `src/Arena.Contracts/Entity.cs` *(done)* — constants aliased to `GameRules.*`, `ActiveBuff? Buff` property and helpers, reset hooks.
+- `src/Arena.Contracts/Events.cs` *(done)* — replaced stale `PowerUpSpawned` / `PowerUpPicked`; added `PowerUpExpired`, `BuffExpired`, `PiercingLanceFired`, `WhirlwindSwung`, `ShockwaveDetonated`, and `EntityHitEvent.Source`.
+- `src/Arena.Contracts/GridSnapshot.cs` — optional `ActiveBuff? Buff` on `EntitySnapshot` and `PowerUps` `init` property on `GridSnapshot`.
+- `src/Arena.Contracts/Grid.cs` — pass `entity.Buff` in `CreateSnapshot()` (signature unchanged).
+- `src/Arena.Core/Arena.cs` — mark `ArenaObject` as `partial`, call power-up hooks from `Step()` / `ResetBoard()`, use `TryGetRandomFreeCellExcludingPowerUps(...)`, update `ApplyHit` / `ResolveAttack`, and call `entity.ClearBuff()` in Phase 4.
+- `src/Arena.Core/Arena.PowerUps.cs` *(new)* — `partial class ArenaObject` containing `_powerUps`, `_pendingShockwaves`, `_nextPowerUpId`, `RollPowerUpType`, `IsCentralOnly`, `HasPowerUpAt`, `TryGetRandomFreeCellExcludingPowerUps`, `TryPickupPowerUp`, `CollectPowerUps`, `ResolvePendingShockwaves`, `UpdatePowerUps`, and `ResetPowerUps`.
+- `src/Arena.Desktop/Controls/ArenaGridCanvas.cs` — pickup icons, arming ring, entity buff rings, hover tooltip, match-reset cleanup.
+- `src/Arena.Desktop/ViewModel/EventFeedViewModel.cs` — format/filter power-up events.
+- `tests/Arena.Core.Tests/PowerUpTests.cs` *(new)* — deterministic simulation, edge-case, and JSON tests.
+- `tests/Arena.Desktop.Tests/EventFeedViewModelTests.cs` — formatting and filter coverage for the new events.
+
+*(Out of scope: 250 ms beam/slash/blast fade-out animations belong in `TransientVisualEffect`, the remaining unbuilt piece of [phase-4-telemetry-and-effects.md](file:///D:/git/sexy_sexy_arena/WPF%20plans/phase-4-telemetry-and-effects.md). Build 6.1 first, then wire `TransientVisualEffect` using the cast events **and** `EntityHitEvent.Source`.)*
 
 ---
 
-## Implementation Steps
+## Step 1: Contracts (`src/Arena.Contracts/`)
 
-### 1. Contracts (`src/Arena.Contracts/`)
-
-1. **Create `src/Arena.Contracts/PowerUp.cs`:**
+1. **Create `PowerUp.cs`:**
    ```csharp
    using System.Text.Json.Serialization;
 
@@ -77,7 +60,7 @@ Updated with Claude's Phase 6.1 design/bug review: upgraded from timid 2–3 s b
        RepairKit = 1,
        WhirlwindBlade = 2,
        PiercingLance = 3,
-       AegisPlating = 4,
+       ReflectShield = 4,
        ShockwaveCore = 5
    }
 
@@ -91,6 +74,8 @@ Updated with Claude's Phase 6.1 design/bug review: upgraded from timid 2–3 s b
        Shockwave = 4
    }
 
+   public readonly record struct ActiveBuff(PowerUpType Type, int TicksRemaining);
+
    public sealed record PowerUpSnapshot(
        int Id,
        PowerUpType Type,
@@ -98,139 +83,501 @@ Updated with Claude's Phase 6.1 design/bug review: upgraded from timid 2–3 s b
        int Y,
        int TicksRemaining,
        int ArmingTicksRemaining = 0);
+
+   public static class PowerUpTypeExtensions
+   {
+       public static bool IsTimedBuff(this PowerUpType type) => type switch
+       {
+           PowerUpType.ReflectShield => true,
+           PowerUpType.WhirlwindBlade => true,
+           PowerUpType.PiercingLance => true,
+           _ => false
+       };
+   }
    ```
 
-2. **Update `src/Arena.Contracts/Entity.cs`:**
-   - Add `public const int BaseAttackPower = 10;` and `public const int MaxHealth = 100;`.
-   - Derive `public int AttackPower => BaseAttackPower;` *(expression-bodied so any future damage buff is calculated directly from `ActiveBuff`, never risking stale state)*.
-   - Add `ActiveBuff` (`PowerUpType.None`) and `BuffTicksRemaining` (`0`).
-   - Add simulation-thread helpers:
+2. **Update `Entity.cs` *(done)*:**
+   - Alias `public const int BaseAttackPower = GameRules.BaseAttackPower;` and `public const int MaxHealth = GameRules.MaxHealth;`.
+   - Use `MaxHealth` in `Respawn()` and `ResetEntityStats()`.
+   - Add `public ActiveBuff? Buff { get; private set; }` (defaults to `null`).
+   - Add helpers:
      - `Heal(int amount)` — no-op if `!IsAlive`, clamps to `MaxHealth`.
-     - `ApplyBuff(PowerUpType type, int durationTicks)` — rejects `None`/`RepairKit`/`ShockwaveCore` and `durationTicks <= 0`; returns previous `ActiveBuff` so `PowerUpPicked.ReplacedBuff` is exact.
-     - `ClearBuff()` — resets `ActiveBuff = None`, `BuffTicksRemaining = 0`.
-     - `TickBuff()` — decrements `BuffTicksRemaining`; returns `true` when it transitions to `None` (so `Arena` emits `BuffExpired`).
+     - `ApplyBuff(PowerUpType type, int durationTicks)` — rejects `!type.IsTimedBuff()` and `durationTicks <= 0`; captures `var previous = Buff?.Type ?? PowerUpType.None;`, sets `Buff = new ActiveBuff(type, durationTicks);`, and returns `previous` for `PowerUpPicked.ReplacedBuff`.
+     - `ClearBuff()` — resets `Buff = null;` and returns previous `PowerUpType`.
+     - `TickBuff()` (`PowerUpType?`) — if `Buff is not { } buff`, returns `null`; if `buff.TicksRemaining <= 1`, clears `Buff = null` and returns `buff.Type`; otherwise sets `Buff = buff with { TicksRemaining = buff.TicksRemaining - 1 };` and returns `null`.
    - Call `ClearBuff()` in `Respawn()` and `ResetEntityStats()`.
 
-3. **Update `src/Arena.Contracts/Events.cs`:**
-   Keep `[JsonDerivedType]` discriminators `"powerUpSpawned"`, `"powerUpPicked"`, and add `"powerUpExpired"` and `"buffExpired"`:
-   - `PowerUpSpawned(int tick, int powerUpId, PowerUpType type, int x, int y, int armingTicks = 0)`
-   - `PowerUpPicked(int tick, int powerUpId, PowerUpType type, int entityId, int playerId, int x, int y, PowerUpType replacedBuff = PowerUpType.None)`
-   - `PowerUpExpired(int tick, int powerUpId, PowerUpType type, int x, int y)` *(map despawn)*
-   - `BuffExpired(int tick, int entityId, int playerId, PowerUpType type)` *(timed buff ran out on bot)*
-   - Update `EntityHitEvent`: add optional `DamageSource Source = DamageSource.Melee` parameter (default keeps all existing tests and call sites compiling).
+3. **Update `Events.cs` *(done)*:**
+   Follow the existing explicit-constructor pattern setting `Tick = tick;` (not positional records). Keep `[JsonDerivedType]` discriminators `"powerUpSpawned"` and `"powerUpPicked"`, and add `"powerUpExpired"`, `"buffExpired"`, `"piercingLanceFired"`, `"whirlwindSwung"`, and `"shockwaveDetonated"`:
+   - `PowerUpSpawned`: `tick`, `powerUpId`, `type` (`PowerUpType`), `x` (`int`), `y` (`int`), `armingTicks = 0`
+   - `PowerUpPicked`: `tick`, `powerUpId`, `type` (`PowerUpType`), `entityId`, `playerId`, `x` (`int`), `y` (`int`), `replacedBuff = PowerUpType.None`
+   - `PowerUpExpired`: `tick`, `powerUpId`, `type` (`PowerUpType`), `x` (`int`), `y` (`int`) *(map despawn)*
+   - `BuffExpired`: `tick`, `entityId`, `playerId`, `type` (`PowerUpType`) *(timed buff ended on bot)*
+   - **Cast/shape events** (emitted **before** any resulting `EntityHitEvent`s, with no damage or victim data so `Mark0HealthEntitiesAsDead()` stays untouched):
+     - `PiercingLanceFired`: `tick`, `entityId`, `playerId`, `originX` (`int`), `originY` (`int`), `endX` (`int`), `endY` (`int`) *(board-edge tile, hit or not)*
+     - `WhirlwindSwung`: `tick`, `entityId`, `playerId`, `x` (`int`), `y` (`int`) *(3×3 around attacker)*
+     - `ShockwaveDetonated`: `tick`, `entityId`, `playerId`, `x` (`int`), `y` (`int`), `radius` (`int`) *(queued pickup position)*
+   - Add optional `DamageSource Source = DamageSource.Melee` parameter to `EntityHitEvent`.
 
-4. **Update `src/Arena.Contracts/GridSnapshot.cs` & `src/Arena.Contracts/Grid.cs`:**
-   - Append `PowerUpType ActiveBuff = PowerUpType.None, int BuffTicksRemaining = 0` to `EntitySnapshot`.
-   - Add `public IReadOnlyList<PowerUpSnapshot> PowerUps => _powerUps;` and optional `IReadOnlyList<PowerUpSnapshot>? powerUps = null` to `GridSnapshot`'s `[JsonConstructor]`.
-   - Pass `_powerUps` snapshot projection into `Grid.CreateSnapshot(powerUpSnapshots)`.
+4. **Update `GridSnapshot.cs` and `Grid.cs`:**
 
-### 2. Simulation Core (`src/Arena.Core/Arena.cs`)
-
-1. **Constants & State:**
+   In `EntitySnapshot`:
    ```csharp
-   private const int PowerUpSpawnIntervalTicks = 40;   // 2.0 s
-   private const int PowerUpTtlTicks = 200;            // 10.0 s (after armed)
-   private const int MaxActivePowerUps = 5;
-   private const int RepairKitHealAmount = 50;
-   private const int TimedBuffDurationTicks = 100;     // 5.0 s (Whirlwind, Piercing, Aegis)
-   private const int ShockwaveArmingTicks = 40;        // 2.0 s telegraph before pickupable
-   private const int ShockwaveDamage = 40;
-   private const int ShockwaveRadius = 2;              // 5×5 square (|dx| <= 2 && |dy| <= 2)
-   private const int CentralZoneMin = 8;               // Central 16×16: [8..23]
-   private const int CentralZoneMax = 23;
+   public sealed record EntitySnapshot(
+       int Id,
+       int PlayerId,
+       int X,
+       int Y,
+       bool IsAlive,
+       int Deaths,
+       int Kills,
+       int Health,
+       int AttackPower,
+       ActiveBuff? Buff = null);
    ```
-   - Weighted picker (`_random.Next(100)`):
-     - `0..29` (30%): `RepairKit` (full 32×32)
-     - `30..49` (20%): `WhirlwindBlade` (full 32×32)
-     - `50..69` (20%): `PiercingLance` (central 16×16)
-     - `70..89` (20%): `AegisPlating` (central 16×16)
-     - `90..99` (10%): `ShockwaveCore` (central 16×16)
-   - Track `_powerUps`, `_nextPowerUpId`, and `_pendingShockwaves` (cleared in `ResetBoard()`).
 
-2. **Free-cell helpers:**
-   - `TryGetRandomFreeCellExcludingPowerUps(out int x, out int y, bool centralOnly = false)` — fast random probes inside bounds, then deterministic scan fallback (`(x, y)` order) filtering `_grid.IsFree(x, y) && !HasPowerUpAt(x, y)`.
-   - Use for `AddEntity`, `RespawnEntity`, `StartMatch`, and `SpawnPowerUp`.
+   In `GridSnapshot` (leave `[JsonConstructor]` unchanged):
+   ```csharp
+   public IReadOnlyList<PowerUpSnapshot> PowerUps { get; init; } = Array.Empty<PowerUpSnapshot>();
+   ```
+   *(Optional defensive copy:)*
+   ```csharp
+   private readonly IReadOnlyList<PowerUpSnapshot> _powerUps = Array.Empty<PowerUpSnapshot>();
 
-3. **Phase 2 — Pickups & Shockwave Queueing:**
-   - After valid non-contested `MoveEntity(...)`, call `TryPickupPowerUp(entity)`.
-   - Ignore pickups still arming (`powerUp.ArmingTicksRemaining > 0`) — bots can step onto/across an arming `ShockwaveCore`, and if an alive bot is occupying the tile when `ArmingTicksRemaining` hits `0` in Phase 5, it collects immediately.
-   - Remove pickup from `_powerUps` first, then apply:
-     - `RepairKit`: `entity.Heal(RepairKitHealAmount)` (always consumed, even at 100 HP).
-     - `WhirlwindBlade` / `PiercingLance` / `AegisPlating`: `replaced = entity.ApplyBuff(type, TimedBuffDurationTicks)` (**exact `100`, not `101`!**).
-     - `ShockwaveCore`: enqueue `(entity.Id, entity.PlayerId, entity.Position.X, entity.Position.Y)` in `_pendingShockwaves` for Phase 3.
-   - Emit `PowerUpPicked(tick, powerUp.Id, powerUp.Type, entity.Id, entity.PlayerId, powerUp.X, powerUp.Y, replaced)`.
+   public IReadOnlyList<PowerUpSnapshot> PowerUps
+   {
+       get => _powerUps;
+       init => _powerUps = (value ?? Array.Empty<PowerUpSnapshot>()).ToList().AsReadOnly();
+   }
+   ```
 
-4. **Phase 3 — Combat (`WhirlwindBlade`, `PiercingLance`, `AegisPlating`, `ShockwaveCore`):**
-   - **Order independence:** check `target.IsAlive` (never `Health > 0`) everywhere in Phase 3; `Mark0HealthEntitiesAsDead()` flips `IsAlive` only in Phase 4.
-   - **Direct `AttackCommand` routing:**
-     - `WhirlwindBlade`: hit every alive **enemy** (`target.PlayerId != entity.PlayerId`) in the 8 surrounding tiles (`|dx| <= 1, |dy| <= 1, !(dx==0 && dy==0)`), once per target, `DamageSource.Whirlwind`. If none, emit `ActionCancelled`.
-     - `PiercingLance`: march `(X + k*dx, Y + k*dy)` for `k = 1..` until out of bounds. Skip empty and allied tiles; apply hit to every alive **enemy** along the line, `DamageSource.PiercingLance`. If none, emit `ActionCancelled`.
-     - Default (no offensive buff): existing 1-tile behavior (`DamageSource.Melee`, **friendly fire stays enabled**).
-   - **Single hit helper `ApplyHit(Entity attacker, Entity target, int rawDamage, DamageSource source)`:**
-     - If `target.ActiveBuff == PowerUpType.AegisPlating && target.PlayerId != attacker.PlayerId && source != DamageSource.Reflect`:
-       - `var taken = (rawDamage + 1) / 2;` (`5` for `10` raw).
-       - Apply `target.TakeDamage(taken)` and emit `EntityHitEvent(..., taken, ..., source)`.
-       - If `source != DamageSource.Shockwave`: reflect `rawDamage` (`10`) back to `attacker` via `attacker.TakeDamage(rawDamage)` + `EntityHitEvent(..., target.Id, attacker.Id, rawDamage, ..., DamageSource.Reflect)` (never recursive).
-     - Else:
-       - Apply `target.TakeDamage(rawDamage)` and emit `EntityHitEvent(..., rawDamage, ..., source)`.
-   - **Resolve `_pendingShockwaves`** after all `AttackCommand`s (or before them — both are post-movement and `IsAlive`-based so order doesn't change hits): for each queued blast, hit every alive **enemy** (`e.PlayerId != ownerPlayerId`) with `|e.X - cx| <= 2 && |e.Y - cy| <= 2` for `ShockwaveDamage = 40` with `DamageSource.Shockwave` (no reflect). Clear `_pendingShockwaves`.
-
-5. **Phase 4 — Deaths:**
-   - Existing Pass 1 / Pass 2 in `Mark0HealthEntitiesAsDead()` already dedupes kill credit per `(victim, AttackerPlayerId)`, skips same-player hits, and preserves mutual kills!
-   - In Pass 2 (alongside `entity.MarkDead(tick)`), call `entity.ClearBuff()`.
-
-6. **Phase 5 — Respawns, Buffs, Arming/TTL, Spawn (strictly inside `else`):**
-   1. **Respawn** eligible dead entities (`entity.Respawn()` clears buffs; excludes pickups).
-   2. **Tick buffs** on alive entities; if `entity.TickBuff()` returns `true`, emit `BuffExpired(tick, entity.Id, entity.PlayerId, expiredType)`.
-   3. **Arm & expire pickups** (reverse loop, *before* spawning so new pickups keep full TTL):
-      - If `ArmingTicksRemaining > 0`: decrement. When it hits `0`, if an alive entity is standing on `(p.X, p.Y)`, immediately collect via `TryPickupPowerUp(occupant)`.
-      - Else: decrement `TicksRemaining`; if `<= 0`, remove and emit `PowerUpExpired(tick, p.Id, p.Type, p.X, p.Y)`.
-   4. **Spawn pickup:** if `tick % PowerUpSpawnIntervalTicks == 0 && _powerUps.Count < MaxActivePowerUps`, pick weighted type, choose cell (`centralOnly` for `PiercingLance`, `AegisPlating`, `ShockwaveCore`), add with `TicksRemaining = PowerUpTtlTicks` and `ArmingTicksRemaining = (type == ShockwaveCore ? ShockwaveArmingTicks : 0)`, and emit `PowerUpSpawned`.
-
-7. **Reset (`ResetBoard()`):**
-   - Clear `_powerUps.Clear()`, `_pendingShockwaves.Clear()`, and reset `_nextPowerUpId = 0` *before* `StartMatch()` places bots.
-
-### 3. Desktop UI & VFX (`src/Arena.Desktop/`)
-
-1. **`src/Arena.Desktop/Controls/ArenaGridCanvas.cs`:**
-   - Draw distinct geometric pickup icons:
-     - `RepairKit`: green (`#22C55E`) cross
-     - `WhirlwindBlade`: amber (`#F97316`) spinning/crossed blades or diamond
-     - `PiercingLance`: violet (`#A855F7`) directional spear/chevron
-     - `AegisPlating`: cyan (`#06B6D4`) shield hexagon
-     - `ShockwaveCore`: red/rose (`#EF4444`) concentric rings (pulsing while `ArmingTicksRemaining > 0` with a faint `5×5` danger outline)
-   - Draw **thick, type-colored draining arc/ring** around entities with `ActiveBuff != None` proportional to `BuffTicksRemaining / 100.0`.
-   - Clear cached pickup/hover state on `MatchStarted` / `MatchEnded` (since IDs reset to `0`).
-   - Add hover tooltip for pickup type + arming/TTL seconds remaining and entity buff remaining.
-   - *Follow-up (Phase 4 `TransientVisualEffect`, not built yet):* once Phase 4's unified `TransientVisualEffect` + `DispatcherTimer` fade-out lands, feed `EntityHitEvent.Source` into it for ~250 ms `PiercingLance` beam lines, `Whirlwind` 3×3 flashes, `Shockwave` 5×5 expanding squares, and `Reflect` sparks.
-
-2. **`src/Arena.Desktop/ViewModel/EventFeedViewModel.cs`:**
-   - Format `PowerUpSpawned`, `PowerUpPicked` (showing `ReplacedBuff` if overwritten), `PowerUpExpired`, and `BuffExpired`.
-   - `Mine` filter matches `PowerUpPicked` and `BuffExpired` where `PlayerId == localPlayerId`.
+   In `Grid.CreateSnapshot()` (signature unchanged):
+   ```csharp
+   entities.Add(new EntitySnapshot(
+       entity.Id,
+       entity.PlayerId,
+       entity.Position.X,
+       entity.Position.Y,
+       entity.IsAlive,
+       entity.Deaths,
+       entity.Kills,
+       entity.Health,
+       entity.AttackPower,
+       entity.Buff));
+   ```
 
 ---
 
-## Tests (`tests/Arena.Core.Tests/PowerUpTests.cs`)
+## Step 2: Simulation Core (`src/Arena.Core/Arena.cs` + `src/Arena.Core/Arena.PowerUps.cs`)
 
-- **Spawn, Cap, Zone & TTL:** spawns at tick 40 (not 39); hits cap 5 at tick 200; expires oldest at tick 240 and spawns #6; never loses a tick on spawn; `PiercingLance`/`AegisPlating`/`ShockwaveCore` always spawn inside `[8..23]`; never overlaps entities or pickups; `ResetBoard()` clears pickups, pending blasts, buffs, and resets IDs.
-- **Pickup & `RepairKit`:** contested move leaves pickup uncollected; `RepairKit` heals `+50` (cap `100`), is **consumed even at 100 HP**, does not touch timed buff slot, and saves a bot from lethal Phase 3 combat on the same tick.
-- **Buff Duration (off-by-one check):** picking up at tick `T` initializes `100`, runs combat on tick `T`, publishes `BuffTicksRemaining == 99` at end of tick `T`, applies to **exact `100` combat phases**, and emits `BuffExpired` when it ends; death clears buff immediately.
-- **`WhirlwindBlade`:** hits all 8 surrounding enemies once each; skips allies; unaffected by facing direction.
-- **`PiercingLance`:** hits every enemy in full cardinal line to board edge; skips empty and allied tiles; order-independent (uses `IsAlive`, not `Health > 0`).
-- **`AegisPlating`:** takes `5` and reflects `10` on base `10` hit; non-recursive vs another `AegisPlating` bot; ignores friendly hits; dedupes kill credit when reflect + melee both hit same victim on lethal tick.
-- **`ShockwaveCore`:** unpickupable during 40-tick arming countdown; triggers immediately if a bot stands on the tile when arming hits `0`; detonates in Phase 3 (post-movement) for `40` dmg to enemies in `5×5` only; no reflect triggered.
-- **Friendly fire kept:** regular melee attack between same-player bots still applies damage (with `Kills == 0` on lethal friendly hit).
-- **Determinism & JSON:** identical seed + commands yield identical snapshots & events; `PowerUpType` / `DamageSource` serialize as strings; old 9-arg `EntitySnapshot` / 3-arg `GridSnapshot` JSON still deserializes with defaults.
+Mark `public partial class ArenaObject` in `Arena.cs` and keep power-up state/helpers isolated in `Arena.PowerUps.cs`.
+
+### `src/Arena.Core/Arena.PowerUps.cs`
+
+```csharp
+using Arena.Contracts;
+
+namespace Arena.Core;
+
+public partial class ArenaObject
+{
+    private readonly record struct PendingShockwave(int EntityId, int PlayerId, int X, int Y);
+
+    private readonly List<PowerUpSnapshot> _powerUps = new();
+    private readonly List<PendingShockwave> _pendingShockwaves = new();
+    private int _nextPowerUpId;
+
+    private bool HasPowerUpAt(int x, int y) => _powerUps.Any(p => p.X == x && p.Y == y);
+
+    private static bool IsCentralOnly(PowerUpType type) => type is
+        PowerUpType.PiercingLance or PowerUpType.ReflectShield or PowerUpType.ShockwaveCore;
+
+    private PowerUpType RollPowerUpType() => _random.Next(100) switch
+    {
+        < 30 => PowerUpType.RepairKit,
+        < 50 => PowerUpType.WhirlwindBlade,
+        < 70 => PowerUpType.PiercingLance,
+        < 90 => PowerUpType.ReflectShield,
+        _ => PowerUpType.ShockwaveCore
+    };
+
+    private bool TryGetRandomFreeCellExcludingPowerUps(out int x, out int y, bool centralOnly = false)
+    {
+        var minX = centralOnly ? GameRules.CentralZoneMin : 0;
+        var maxX = centralOnly ? GameRules.CentralZoneMax : _grid.Width - 1;
+        var minY = centralOnly ? GameRules.CentralZoneMin : 0;
+        var maxY = centralOnly ? GameRules.CentralZoneMax : _grid.Height - 1;
+
+        for (var attempt = 0; attempt < 64; attempt++)
+        {
+            var cx = _random.Next(minX, maxX + 1);
+            var cy = _random.Next(minY, maxY + 1);
+            if (_grid.IsFree(cx, cy) && !HasPowerUpAt(cx, cy))
+            {
+                x = cx;
+                y = cy;
+                return true;
+            }
+        }
+
+        for (var cx = minX; cx <= maxX; cx++)
+        {
+            for (var cy = minY; cy <= maxY; cy++)
+            {
+                if (_grid.IsFree(cx, cy) && !HasPowerUpAt(cx, cy))
+                {
+                    x = cx;
+                    y = cy;
+                    return true;
+                }
+            }
+        }
+
+        x = y = -1;
+        return false;
+    }
+
+    private void CollectPowerUps()
+    {
+        for (var i = _powerUps.Count - 1; i >= 0; i--)
+        {
+            var pickup = _powerUps[i];
+            if (pickup.ArmingTicksRemaining > 0)
+            {
+                continue;
+            }
+
+            var entity = _grid.GetEntityAt(pickup.X, pickup.Y);
+            if (entity is { IsAlive: true })
+            {
+                TryPickupPowerUp(pickup, entity);
+            }
+        }
+    }
+
+    private void TryPickupPowerUp(PowerUpSnapshot pickup, Entity entity)
+    {
+        if (pickup.ArmingTicksRemaining > 0 || !entity.IsAlive)
+        {
+            return;
+        }
+
+        _powerUps.Remove(pickup);
+
+        var replaced = PowerUpType.None;
+        switch (pickup.Type)
+        {
+            case PowerUpType.RepairKit:
+                entity.Heal(GameRules.RepairKitHealAmount);
+                break;
+            case PowerUpType.ReflectShield:
+            case PowerUpType.WhirlwindBlade:
+            case PowerUpType.PiercingLance:
+                replaced = entity.ApplyBuff(pickup.Type, GameRules.TimedBuffDurationTicks);
+                break;
+            case PowerUpType.ShockwaveCore:
+                _pendingShockwaves.Add(new PendingShockwave(entity.Id, entity.PlayerId, entity.Position.X, entity.Position.Y));
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(pickup), $"Unknown power-up type: {pickup.Type}");
+        }
+
+        Emit(new PowerUpPicked(tick, pickup.Id, pickup.Type, entity.Id, entity.PlayerId, pickup.X, pickup.Y, replaced));
+    }
+
+    private void ResolvePendingShockwaves()
+    {
+        foreach (var blast in _pendingShockwaves)
+        {
+            Emit(new ShockwaveDetonated(tick, blast.EntityId, blast.PlayerId, blast.X, blast.Y, GameRules.ShockwaveRadius));
+
+            if (!_entities.TryGetValue(blast.EntityId, out var owner))
+            {
+                continue;
+            }
+
+            foreach (var target in _entities.Values)
+            {
+                if (!target.IsAlive || target.PlayerId == blast.PlayerId)
+                {
+                    continue;
+                }
+
+                if (Math.Abs(target.Position.X - blast.X) <= GameRules.ShockwaveRadius
+                    && Math.Abs(target.Position.Y - blast.Y) <= GameRules.ShockwaveRadius)
+                {
+                    ApplyHit(owner, target, GameRules.ShockwaveDamage, DamageSource.Shockwave);
+                }
+            }
+        }
+
+        _pendingShockwaves.Clear();
+    }
+
+    private void UpdatePowerUps()
+    {
+        // Arm & expire pickups (before spawning)
+        for (var i = _powerUps.Count - 1; i >= 0; i--)
+        {
+            var pickup = _powerUps[i];
+            if (pickup.ArmingTicksRemaining > 0)
+            {
+                _powerUps[i] = pickup with { ArmingTicksRemaining = pickup.ArmingTicksRemaining - 1 };
+                continue;
+            }
+
+            var remaining = pickup.TicksRemaining - 1;
+            if (remaining <= 0)
+            {
+                _powerUps.RemoveAt(i);
+                Emit(new PowerUpExpired(tick, pickup.Id, pickup.Type, pickup.X, pickup.Y));
+            }
+            else
+            {
+                _powerUps[i] = pickup with { TicksRemaining = remaining };
+            }
+        }
+
+        // Spawn pickup
+        if (tick % GameRules.PowerUpSpawnIntervalTicks == 0
+            && _powerUps.Count < GameRules.MaxActivePowerUps)
+        {
+            var type = RollPowerUpType();
+            if (TryGetRandomFreeCellExcludingPowerUps(out var px, out var py, centralOnly: IsCentralOnly(type)))
+            {
+                var armingTicks = type == PowerUpType.ShockwaveCore ? GameRules.ShockwaveArmingTicks : 0;
+                var pickup = new PowerUpSnapshot(_nextPowerUpId++, type, px, py, GameRules.PowerUpTtlTicks, armingTicks);
+                _powerUps.Add(pickup);
+                Emit(new PowerUpSpawned(tick, pickup.Id, pickup.Type, px, py, armingTicks));
+            }
+        }
+    }
+
+    private void ResetPowerUps()
+    {
+        _powerUps.Clear();
+        _pendingShockwaves.Clear();
+        _nextPowerUpId = 0;
+    }
+}
+```
+
+### `src/Arena.Core/Arena.cs`
+
+1. **Free-cell calls:** use `TryGetRandomFreeCellExcludingPowerUps(out var x, out var y)` in `AddEntity`, `RespawnEntity`, and `StartMatch`.
+
+2. **Phase 2 (right after movement loop):**
+   ```csharp
+   CollectPowerUps();
+   ```
+
+3. **Phase 3 (Combat):**
+   ```csharp
+   private void ApplyHit(Entity attacker, Entity target, int rawDamage, DamageSource source)
+   {
+       if (!target.IsAlive)
+       {
+           return;
+       }
+
+       if (target.Buff?.Type == PowerUpType.ReflectShield
+           && target.PlayerId != attacker.PlayerId
+           && source != DamageSource.Reflect)
+       {
+           var taken = (rawDamage + 1) / 2;
+           target.TakeDamage(taken);
+           Emit(new EntityHitEvent(tick, attacker.Id, target.Id, taken, attacker.PlayerId, target.PlayerId, source));
+
+           if (source != DamageSource.Shockwave)
+           {
+               attacker.TakeDamage(rawDamage);
+               Emit(new EntityHitEvent(tick, target.Id, attacker.Id, rawDamage, target.PlayerId, attacker.PlayerId, DamageSource.Reflect));
+           }
+
+           return;
+       }
+
+       target.TakeDamage(rawDamage);
+       Emit(new EntityHitEvent(tick, attacker.Id, target.Id, rawDamage, attacker.PlayerId, target.PlayerId, source));
+   }
+
+   private void ResolveAttack(Entity entity, Direction direction)
+   {
+       switch (entity.Buff?.Type)
+       {
+           case PowerUpType.WhirlwindBlade:
+               Emit(new WhirlwindSwung(tick, entity.Id, entity.PlayerId, entity.Position.X, entity.Position.Y));
+               for (var dx = -1; dx <= 1; dx++)
+               {
+                   for (var dy = -1; dy <= 1; dy++)
+                   {
+                       if (dx == 0 && dy == 0)
+                       {
+                           continue;
+                       }
+
+                       var target = _grid.GetEntityAt(entity.Position.X + dx, entity.Position.Y + dy);
+                       if (target is { IsAlive: true } && target.PlayerId != entity.PlayerId)
+                       {
+                           ApplyHit(entity, target, entity.AttackPower, DamageSource.Whirlwind);
+                       }
+                   }
+               }
+               break;
+
+           case PowerUpType.PiercingLance:
+               var (endX, endY) = (entity.Position.X, entity.Position.Y);
+               while (true)
+               {
+                   var (nx, ny) = DirectionExtensions.GetDestinationCoords(endX, endY, direction);
+                   if (!_grid.InBounds(nx, ny))
+                   {
+                       break;
+                   }
+
+                   (endX, endY) = (nx, ny);
+               }
+
+               if (endX == entity.Position.X && endY == entity.Position.Y)
+               {
+                   return;
+               }
+
+               Emit(new PiercingLanceFired(tick, entity.Id, entity.PlayerId, entity.Position.X, entity.Position.Y, endX, endY));
+
+               var (cx, cy) = (entity.Position.X, entity.Position.Y);
+               while (cx != endX || cy != endY)
+               {
+                   (cx, cy) = DirectionExtensions.GetDestinationCoords(cx, cy, direction);
+                   var target = _grid.GetEntityAt(cx, cy);
+                   if (target is { IsAlive: true } && target.PlayerId != entity.PlayerId)
+                   {
+                       ApplyHit(entity, target, entity.AttackPower, DamageSource.PiercingLance);
+                   }
+               }
+               break;
+
+           default:
+               var (targetX, targetY) = DirectionExtensions.GetDestinationCoords(
+                   entity.Position.X, entity.Position.Y, direction);
+               var meleeTarget = _grid.GetEntityAt(targetX, targetY);
+               if (meleeTarget == null)
+               {
+                   Emit(new ActionCancelled(tick, entity.Id, nameof(AttackCommand), "No target entity at the specified direction."));
+                   return;
+               }
+
+               ApplyHit(entity, meleeTarget, entity.AttackPower, DamageSource.Melee);
+               break;
+       }
+   }
+   ```
+   Call `ResolveAttack(entity, attackCommand.Direction);` in `case AttackCommand attackCommand:`, then call `ResolvePendingShockwaves();` right after the `AttackCommand` loop.
+
+4. **Phase 4 (Pass 2 of `Mark0HealthEntitiesAsDead()`):**
+   ```csharp
+   foreach (var entity in dyingEntities)
+   {
+       _grid.Remove(entity);
+       entity.MarkDead(tick);
+       entity.ClearBuff();
+   }
+   ```
+
+5. **Phase 5 (strictly inside `else`):**
+   ```csharp
+   // 1. Respawn eligible dead entities
+   foreach (var entity in _entities.Values.Where(e => !e.IsAlive).ToList())
+   {
+       if (entity.CanRespawn(tick, GameRules.RespawnTicks))
+       {
+           RespawnEntity(entity);
+       }
+   }
+
+   // 2. Tick buffs on alive entities
+   foreach (var entity in _entities.Values)
+   {
+       if (entity.IsAlive && entity.TickBuff() is { } expiredType)
+       {
+           Emit(new BuffExpired(tick, entity.Id, entity.PlayerId, expiredType));
+       }
+   }
+
+   // 3. Arm, expire & spawn pickups
+   UpdatePowerUps();
+   ```
+
+6. **Publish & Reset:**
+   ```csharp
+   // Publish (end of Step)
+   var powerUpSnapshots = _powerUps.Count == 0
+       ? Array.Empty<PowerUpSnapshot>()
+       : _powerUps.ToArray();
+
+   return (_grid.CreateSnapshot() with
+   {
+       Tick = tick,
+       MatchId = _matchId,
+       PowerUps = powerUpSnapshots
+   }, _tickEvents.ToArray());
+
+   // ResetBoard()
+   tick = 0;
+   ResetPowerUps();
+   _grid.Reset();
+   foreach (var entity in _entities.Values)
+   {
+       entity.ResetEntityStats();
+   }
+   ```
+ 
+---
+
+## Step 3: Desktop UI (`src/Arena.Desktop/`)
+
+1. **`Controls/ArenaGridCanvas.cs`:**
+   - Render order inside `OnRender`: background/grid → pickups → entities (+ health bars, owner/selection borders, draining buff rings) → **on top:** arming `ShockwaveCore` pulsing ring + faint `5×5` danger outline (driven by `ArmingTicksRemaining`, no extra timer needed).
+   - Draw distinct icons:
+     - `RepairKit`: green (`#22C55E`) cross
+     - `WhirlwindBlade`: amber (`#F97316`) crossed blades / diamond
+     - `PiercingLance`: violet (`#A855F7`) directional spear / chevron
+     - `ReflectShield`: cyan (`#06B6D4`) shield hexagon
+     - `ShockwaveCore`: red (`#EF4444`) concentric rings (pulsing via `ArmingTicksRemaining / (double)GameRules.ShockwaveArmingTicks` with faint `(2 * GameRules.ShockwaveRadius + 1)×(2 * GameRules.ShockwaveRadius + 1)` danger outline while `ArmingTicksRemaining > 0`)
+   - Draw a thick, type-colored draining ring around entities with `Buff is { } buff` proportional to `buff.TicksRemaining / (double)GameRules.TimedBuffDurationTicks`.
+   - Do not cache pickups (draw `Snapshot.PowerUps` directly each frame). In the `Snapshot` property-changed callback, if `MatchId` changed or `Tick` went down, close `_hoverTip` and reset `_hoverTile = (-1, -1)` (no `ArenaViewModel` wiring needed).
+   - Update `OnMouseMove` tooltip to show pickup info (type + arming/TTL remaining) on empty pickup tiles, entity info (including active buff remaining) on entity tiles, and combined entity + arming `ShockwaveCore` info when both share a tile.
+
+2. **`ViewModel/EventFeedViewModel.cs`:**
+   - Format `PowerUpPicked` (include `ReplacedBuff` if overwritten) and `BuffExpired` as `EventFeedCategory.Info` with `IsMine = playerId == localPlayerId`.
+   - Skip `PowerUpSpawned`, `PowerUpExpired`, `PiercingLanceFired`, `WhirlwindSwung`, and `ShockwaveDetonated` (return `null` in `FormatEvent`, matching `EntityHitEvent`) so spawns/despawns/cast FX events don't crowd out the 300-item feed or fall through to `"-"`.
+
+---
+
+## Step 4: Tests
+
+- **`tests/Arena.Core.Tests/PowerUpTests.cs`:**
+  - **Spawn, cap, zone & TTL:** spawns at tick 40 (not 39); hits cap 5 at tick 200; expires #1 and spawns #6 at tick 240; central buffs always in `[8..23]`; no overlaps; `ResetBoard()` resets pickups, pending blasts, buffs, and IDs.
+  - **Pickup & `RepairKit`:** contested move leaves pickup uncollected; `RepairKit` heals `+50` (cap `100`), consumed even at 100 HP, leaves buff slot untouched, saves bot from lethal Phase 3 combat on the same tick.
+  - **Buff duration:** pickup at tick `T` initializes `100`, runs combat on `T`, publishes `99`, lasts exact `100` combat phases, emits `BuffExpired`; death clears buff immediately.
+  - **`WhirlwindBlade`:** hits all 8 surrounding enemies once; skips allies; ignores facing; emits `WhirlwindSwung` before its hits (and still emits it on 0 hits with no `ActionCancelled`).
+  - **`PiercingLance`:** hits every enemy along cardinal line to board edge; skips empty & allied tiles; order-independent across command insertion orders; emits `PiercingLanceFired` before its hits with `(EndX, EndY)` at the board edge even on 0 hits (no `ActionCancelled`); skips firing when on the board edge facing outward (`end == origin`).
+  - **`ReflectShield`:** takes `5` and reflects `10` on base `10` hit; multi-reflect stacks per shielded target (`30` total dmg vs 3 `ReflectShield` enemies in one swing); non-recursive vs another `ReflectShield`; ignores friendly hits; kill credit dedupes when reflect + melee both hit on lethal tick.
+  - **`ShockwaveCore`:** unpickupable while arming; if a bot remains on `(p.X, p.Y)` after arming hits `0` in tick `T` Phase 5, it auto-collects in Phase 2 of `tick + 1` (emitting `PowerUpPicked` on `tick + 1`) and detonates in Phase 3 of `tick + 1`; stepping off in Phase 2 of `tick + 1` leaves it uncollected; emits `ShockwaveDetonated` (using queued pickup position and `Radius = 2`) before its hits, including in an empty 5×5 area; deals `40` dmg to enemies in `5×5` only; no reflect triggered.
+  - **Cast events & kill credit:** cast events carry no damage/victim data and leave `Mark0HealthEntitiesAsDead()` kill credit unchanged.
+  - **Friendly fire kept:** regular melee between allies still deals damage with `Kills == 0` on kill.
+  - **Determinism & JSON:** identical seed + commands match exactly; enums serialize as strings; `ActiveBuff?` serializes as `null` when unbuffed and `{ type, ticksRemaining }` when active; new cast events round-trip with their `[JsonDerivedType]` discriminators; old 9-arg `EntitySnapshot` / 3-arg `GridSnapshot` JSON deserializes with defaults (`Buff = null`).
+- **`tests/Arena.Desktop.Tests/EventFeedViewModelTests.cs`:** verify formatting and `All` / `Mine` filtering for the new events, and confirm the three cast events are skipped (`null`, not `"-"`).
 
 ---
 
 ## Rough Time Estimate
 
-| Part | Effort | Notes |
-|---|---|---|
-| **Contracts & Events** (`PowerUp.cs`, `Entity.cs`, `Events.cs`, `GridSnapshot.cs`, `Grid.cs`) | **~30–45 min** | Small, clean records + backward-compat defaults. |
-| **Simulation Core** (`Arena.cs`) | **~1.5–2 hours** | Weighted central spawn, arming `ShockwaveCore`, `WhirlwindBlade`, `PiercingLance`, `AegisPlating`, `ApplyHit`, Phase 5 order, `ResetBoard`. |
-| **Unit Tests** (`PowerUpTests.cs`) | **~1 hour** | Covers all 5 power-ups, off-by-one duration, order independence, friendly fire, determinism, JSON compat. |
-| **Desktop UI** (`ArenaGridCanvas.cs`, `EventFeedViewModel.cs`) | **~30–45 min** | Icons, draining rings, arming ring, event feed, tooltip. *(250 ms beam/blast FX deferred to Phase 4's `TransientVisualEffect`.)* |
-| **Manual Playtest & Tuning** | **~30 min** | Verify live 10v10 readability and tick speed at 20 Hz. |
-| **Total** | **~4–5 hours** | Backend + tests alone (before UI): **~3–3.5 hours**. |
+| Part | Effort |
+|---|---|
+| **Contracts & Events** | ~30–45 min |
+| **Simulation Core** | ~1.5–2 hours |
+| **Unit Tests** | ~1 hour |
+| **Desktop UI** | ~30–45 min |
+| **Manual Playtest & Tuning** | ~30 min |
+| **Total** | **~4–5 hours** (~3–3.5 hours backend + tests) |

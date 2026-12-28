@@ -11,20 +11,21 @@ public sealed record EntitySnapshot(
     int Deaths,
     int Kills,
     int Health,
-    int AttackPower);
+    int AttackPower,
+    ActiveBuff? Buff = null);
 
 
 
 public sealed record GridSnapshot
 {
     private readonly IReadOnlyList<EntitySnapshot> _entities;
-
+    private readonly IReadOnlyList<PowerUpSnapshot> _powerUps = Array.Empty<PowerUpSnapshot>();
     public int Tick { get; init; }
     public int MatchId { get; init; }
     public int Width { get; }
     public int Height { get; }
     public IReadOnlyList<EntitySnapshot> Entities => _entities;
-
+    public IReadOnlyList<PowerUpSnapshot> PowerUps => _powerUps;
     // Parameter type must match Entities (IReadOnlyList<EntitySnapshot>) for System.Text.Json constructor binding.
     [JsonConstructor]
 

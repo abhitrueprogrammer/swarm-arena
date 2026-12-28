@@ -16,8 +16,8 @@ namespace Arena.Desktop.ViewModel
 
     public partial class LeaderboardViewModel : ObservableObject, IDisposable
     {
-        public const int MatchDurationTicks = 6000;
-public const double TicksPerSecond = 20.0;
+        public const int MatchDurationTicks = GameRules.MatchDurationTicks;
+        public const double TicksPerSecond = GameRules.TicksPerSecond;
 
 
         [ObservableProperty]

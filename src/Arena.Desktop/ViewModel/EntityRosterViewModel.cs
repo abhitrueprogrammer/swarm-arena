@@ -9,7 +9,7 @@ namespace Arena.Desktop.ViewModel
 {
     public partial class EntityRosterViewModel : ObservableObject, IDisposable
     {
-        public const int MaxOwnedEntities = 10;
+        public const int MaxOwnedEntities = GameRules.MaxEntitiesPerPlayer;
 
         internal int _pendingSpawns;
 

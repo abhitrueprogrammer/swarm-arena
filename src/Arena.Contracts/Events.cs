@@ -1,5 +1,6 @@
 
 using System.Text.Json.Serialization;
+using Arena.Contracts;
 
 //needed for serialiser to knokw type of Event 
 [JsonPolymorphic]
@@ -13,6 +14,11 @@ using System.Text.Json.Serialization;
 [JsonDerivedType(typeof(ActionCancelled), "actionCancelled")]
 [JsonDerivedType(typeof(PowerUpSpawned), "powerUpSpawned")]
 [JsonDerivedType(typeof(PowerUpPicked), "powerUpPicked")]
+[JsonDerivedType(typeof(PowerUpExpired), "powerUpExpired")]
+[JsonDerivedType(typeof(BuffExpired), "buffExpired")]
+[JsonDerivedType(typeof(PiercingLanceFired), "piercingLanceFired")]
+[JsonDerivedType(typeof(WhirlwindSwung), "whirlwindSwung")]
+[JsonDerivedType(typeof(ShockwaveDetonated), "shockwaveDetonated")]
 [JsonDerivedType(typeof(Kill), "kill")]
 [JsonDerivedType(typeof(Respawn), "respawn")]
 public record Event
@@ -95,8 +101,25 @@ public record ActionCancelled : Event
 
 public record PowerUpPicked : Event
 {
-    public string EntityId { get; init; } = string.Empty;
-    public string Type { get; init; } = string.Empty;
+    public int PowerUpId { get; init; }
+    public PowerUpType Type { get; init; }
+    public int EntityId { get; init; }
+    public int PlayerId { get; init; }
+    public int X { get; init; }
+    public int Y { get; init; }
+    public PowerUpType ReplacedBuff { get; init; }
+
+    public PowerUpPicked(int tick, int powerUpId, PowerUpType type, int entityId, int playerId, int x, int y, PowerUpType replacedBuff = PowerUpType.None)
+    {
+        Tick = tick;
+        PowerUpId = powerUpId;
+        Type = type;
+        EntityId = entityId;
+        PlayerId = playerId;
+        X = x;
+        Y = y;
+        ReplacedBuff = replacedBuff;
+    }
 }
 
 public record Kill : Event
@@ -114,9 +137,110 @@ public record Respawn : Event
 
 public record PowerUpSpawned : Event
 {
-    public string Type { get; init; } = string.Empty;
-    public float X { get; init; }
-    public float Y { get; init; }
+    public int PowerUpId { get; init; }
+    public PowerUpType Type { get; init; }
+    public int X { get; init; }
+    public int Y { get; init; }
+    public int ArmingTicks { get; init; }
+
+    public PowerUpSpawned(int tick, int powerUpId, PowerUpType type, int x, int y, int armingTicks = 0)
+    {
+        Tick = tick;
+        PowerUpId = powerUpId;
+        Type = type;
+        X = x;
+        Y = y;
+        ArmingTicks = armingTicks;
+    }
+}
+
+public record PowerUpExpired : Event
+{
+    public int PowerUpId { get; init; }
+    public PowerUpType Type { get; init; }
+    public int X { get; init; }
+    public int Y { get; init; }
+
+    public PowerUpExpired(int tick, int powerUpId, PowerUpType type, int x, int y)
+    {
+        Tick = tick;
+        PowerUpId = powerUpId;
+        Type = type;
+        X = x;
+        Y = y;
+    }
+}
+
+public record BuffExpired : Event
+{
+    public int EntityId { get; init; }
+    public int PlayerId { get; init; }
+    public PowerUpType Type { get; init; }
+
+    public BuffExpired(int tick, int entityId, int playerId, PowerUpType type)
+    {
+        Tick = tick;
+        EntityId = entityId;
+        PlayerId = playerId;
+        Type = type;
+    }
+}
+
+public record PiercingLanceFired : Event
+{
+    public int EntityId { get; init; }
+    public int PlayerId { get; init; }
+    public int OriginX { get; init; }
+    public int OriginY { get; init; }
+    public int EndX { get; init; }
+    public int EndY { get; init; }
+
+    public PiercingLanceFired(int tick, int entityId, int playerId, int originX, int originY, int endX, int endY)
+    {
+        Tick = tick;
+        EntityId = entityId;
+        PlayerId = playerId;
+        OriginX = originX;
+        OriginY = originY;
+        EndX = endX;
+        EndY = endY;
+    }
+}
+
+public record WhirlwindSwung : Event
+{
+    public int EntityId { get; init; }
+    public int PlayerId { get; init; }
+    public int X { get; init; }
+    public int Y { get; init; }
+
+    public WhirlwindSwung(int tick, int entityId, int playerId, int x, int y)
+    {
+        Tick = tick;
+        EntityId = entityId;
+        PlayerId = playerId;
+        X = x;
+        Y = y;
+    }
+}
+
+public record ShockwaveDetonated : Event
+{
+    public int EntityId { get; init; }
+    public int PlayerId { get; init; }
+    public int X { get; init; }
+    public int Y { get; init; }
+    public int Radius { get; init; }
+
+    public ShockwaveDetonated(int tick, int entityId, int playerId, int x, int y, int radius)
+    {
+        Tick = tick;
+        EntityId = entityId;
+        PlayerId = playerId;
+        X = x;
+        Y = y;
+        Radius = radius;
+    }
 }
 
 
@@ -156,8 +280,9 @@ public record EntityHitEvent : Event
     public int AttackerPlayerId { get; init; }
     public int VictimPlayerId { get; init; }
     public int Damage { get; init; }
+    public DamageSource Source { get; init; }
 
-    public EntityHitEvent(int tick, int attackerId, int victimId, int damage, int attackerPlayerId, int victimPlayerId)
+    public EntityHitEvent(int tick, int attackerId, int victimId, int damage, int attackerPlayerId, int victimPlayerId, DamageSource source = DamageSource.Melee)
     {
         Tick = tick;
         AttackerId = attackerId;
@@ -165,5 +290,7 @@ public record EntityHitEvent : Event
         Damage = damage;
         AttackerPlayerId = attackerPlayerId;
         VictimPlayerId = victimPlayerId;
+        Source = source;
     }
 }
+

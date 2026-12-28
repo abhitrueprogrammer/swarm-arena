@@ -114,7 +114,30 @@ public class Grid
         y = i / Width;
         return true;
     }
+    public bool TryGetRandomFreeCell(Random rng, Func<int, int, bool> isAllowed, out int x, out int y)
+    {
+        var candidates = new List<int>();
+        foreach (var idx in _free)
+        {
+            var cx = idx % Width;
+            var cy = idx / Width;
+            if (isAllowed(cx, cy))
+            {
+                candidates.Add(idx);
+            }
+        }
 
+        if (candidates.Count == 0)
+        {
+            x = y = -1;
+            return false;
+        }
+
+        var chosen = candidates[rng.Next(candidates.Count)];
+        x = chosen % Width;
+        y = chosen / Width;
+        return true;
+    }
     private int ToIndex(int x, int y) => y * Width + x;
 
     private void MarkOccupied(int i)

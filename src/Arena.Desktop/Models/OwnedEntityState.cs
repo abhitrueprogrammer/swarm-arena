@@ -1,3 +1,4 @@
+using Arena.Contracts;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Arena.Desktop.Models;
@@ -50,7 +51,7 @@ public partial class OwnedEntityState : ObservableObject
     public void UpdateRespawnCounter(int currentTick)
     {
         RespawnSecondsRemaining = DiedAtTick is int diedAt
-        ? Math.Max(0, (diedAt + 60 - currentTick) / 20.0)
+        ? Math.Max(0, (diedAt + GameRules.RespawnTicks - currentTick) / GameRules.TicksPerSecond)
         : 0;
     }
 }

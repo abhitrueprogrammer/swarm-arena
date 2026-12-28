@@ -22,7 +22,7 @@ public sealed class ArenaWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(50)); //convert to a shared option rather than literal
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(GameRules.TickIntervalMs));
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
             var commands = new List<Command>();

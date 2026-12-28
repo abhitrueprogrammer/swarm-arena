@@ -18,7 +18,7 @@ namespace Arena.Desktop.ViewModel
         private readonly Dictionary<int, TrackedEntity> _trackedEntities = new();
 
         [ObservableProperty]
-        GridSnapshot latestSnapshot = new GridSnapshot(32, 32, []);
+        GridSnapshot latestSnapshot = new GridSnapshot(GameRules.GridWidth, GameRules.GridHeight, []);
 
         [ObservableProperty]
         int localPlayerId;
@@ -31,8 +31,8 @@ namespace Arena.Desktop.ViewModel
 
         [ObservableProperty]
         int? matchId;
-        public const int MatchDurationTicks = 6000;
-        public const double TicksPerSecond = 20.0;
+        public const int MatchDurationTicks = GameRules.MatchDurationTicks;
+        public const double TicksPerSecond = GameRules.TicksPerSecond;
 
         [ObservableProperty]
         string matchTimeRemainingText = string.Empty;
@@ -138,8 +138,8 @@ namespace Arena.Desktop.ViewModel
                                     IsAlive: true,
                                     Deaths: 0,
                                     Kills: 0,
-                                    Health: 100,
-                                    AttackPower: 10);
+                                    Health: GameRules.MaxHealth,
+                                    AttackPower: GameRules.BaseAttackPower);
                             }
                             break;
                         }
@@ -179,7 +179,7 @@ namespace Arena.Desktop.ViewModel
                                     X = (int)e.X,
                                     Y = (int)e.Y,
                                     IsAlive = true,
-                                    Health = 100,
+                                    Health = GameRules.MaxHealth,
                                     DiedAtTick = null
                                 };
                             }
@@ -192,7 +192,7 @@ namespace Arena.Desktop.ViewModel
                             _trackedEntities[id] = entity with
                             {
                                 IsAlive = true,
-                                Health = 100,
+                                Health = GameRules.MaxHealth,
                                 DiedAtTick = null,
                                 Kills = 0,
                                 Deaths = 0

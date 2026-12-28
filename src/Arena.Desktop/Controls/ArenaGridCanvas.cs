@@ -14,7 +14,6 @@ namespace Arena.Desktop.Controls
     {
         private readonly ToolTip _hoverTip = new() { Placement = PlacementMode.Relative };
         private (int Col, int Row) _hoverTile = (-1, -1);   // last tile the mouse was over; (-1, -1) = none
-        private const int MaxHealth = 100;     // the snapshot has no max health, so this is an assumption
         private const double BarHeight = 5;    // includes a 1px dark border around the fill
         private readonly record struct BoardLayout(double Left, double Top, double Tile, int Columns, int Rows);
         private BoardLayout _layout = new BoardLayout(0, 0, 0, 0, 0);
@@ -213,7 +212,7 @@ namespace Arena.Desktop.Controls
         {
             if (tileRect.Height < BarHeight * 3) return;   // tile too small, skip the bar
 
-            double fraction = Math.Clamp((double)health / MaxHealth, 0, 1);
+            double fraction = Math.Clamp((double)health / GameRules.MaxHealth, 0, 1);
             double y = tileRect.Bottom - BarHeight;
 
             // dark strip first, so the bar is readable on any tile color

@@ -36,9 +36,16 @@
    - Auto-scroll toggle + `Clear` button.
 
 3. **Transient Visual Effects in `ArenaGridCanvas`**
-   - `TransientVisualEffect` stores `Kind` (`HitFlash`, `DeathBurst`, `SpawnPulse`), `X`, `Y`, `TargetX`, `TargetY`, `CreatedUtc`, `DurationMs` (`250–1500 ms`).
+   - `TransientVisualEffect` stores `Kind` (`HitFlash`, `DeathBurst`, `SpawnPulse`, `LanceBeam`, `Sweep`, `Blast`, `ShieldReflect`), `X`, `Y`, `TargetX`, `TargetY`, `Radius`, `CreatedUtc`, `DurationMs` (`250–1500 ms`).
    - Generate effects from drained tick events (cap active FX list at 100 to prevent unbounded growth if minimized):
-     - `EntityHitEvent` → red flash on `VictimId` tile (lookup coordinates from previous/current snapshot) + directional strike line from attacker to victim (`~250 ms`).
+     - **Cast/shape events** (draw attack shape once, even on 0 hits — no deduping needed):
+       - `PiercingLanceFired` → `LanceBeam` from `(OriginX, OriginY)` to `(EndX, EndY)` (full ray to board edge).
+       - `WhirlwindSwung` → `Sweep` centered on `(X, Y)` (3×3).
+       - `ShockwaveDetonated` → `Blast` centered on `(X, Y)` with `Radius` (5×5).
+     - **`EntityHitEvent`** (victim reaction, routed by `Source`):
+       - `Melee` → red flash on `VictimId` tile (lookup coordinates from previous/current snapshot) + directional strike line from attacker to victim (`~250 ms`).
+       - `Reflect` → `ShieldReflect`: cyan shield flash on `AttackerId` (shield owner) + cyan line back to `VictimId` (do not infer from snapshot, since the buff may have expired or been cleared by death that tick).
+       - `Whirlwind`, `PiercingLance`, `Shockwave` → victim flash only (no strike line; shape already drawn by the cast event).
      - `EntityDeathEvent` → expanding ring / faint skull/X marker at last known victim coordinates (`~1200 ms`).
      - `EntityJoined` / `EntityRespawned` → cyan/green spawn pulse at `(X, Y)` (`~400 ms`).
    - Animate fade-out via a lightweight `DispatcherTimer` (30–60 Hz, enabled only while `_activeEffects.Count > 0`) calling `InvalidateVisual()`, pruning expired effects before rendering.

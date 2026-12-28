@@ -2,6 +2,8 @@ namespace Arena.Contracts;
 
 public class Entity
 {
+    public const int BaseAttackPower = GameRules.BaseAttackPower;
+    public const int MaxHealth = GameRules.MaxHealth;
     public int Id { get; }
     public Position Position { get; internal set; }
 
@@ -12,11 +14,13 @@ public class Entity
 
     public int Kills { get; private set; }
 
-    public int Health { get; private set; } = 100;
+    public int Health { get; private set; } = MaxHealth;
 
-    public int AttackPower { get; private set; } = 10;
+    public int AttackPower { get; private set; } = BaseAttackPower;
 
     public int DiedAtTick { get; private set; } = -1;
+
+    public ActiveBuff? Buff { get; private set; }
 
     public bool CheckPlayerOwnership(int playerId)
     {
@@ -92,9 +96,10 @@ public class Entity
             throw new InvalidOperationException("A living entity cannot respawn.");
         }
 
-        Health = 100;
+        Health = MaxHealth;
         IsAlive = true;
         DiedAtTick = -1;
+        ClearBuff();
     }
 
     public void RecordKill()
@@ -109,10 +114,68 @@ public class Entity
 
     public void ResetEntityStats()
     {
-        Health = 100;
+        ClearBuff();
+        Health = MaxHealth;
         IsAlive = true;
         DiedAtTick = -1;
         Deaths = 0;
         Kills = 0;
+    }
+    public void Heal(int amount)
+    {
+        if (amount < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(amount));
+        }
+
+        if (!IsAlive)
+        {
+            return;
+        }
+
+        Health = Math.Min(MaxHealth, Health + amount);
+    }
+    public PowerUpType ApplyBuff(PowerUpType type, int durationTicks)
+    {
+        if (durationTicks <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(durationTicks));
+        }
+
+        if (!type.IsTimedBuff())
+        {
+            throw new ArgumentOutOfRangeException(nameof(type), $"Not a timed buff: {type}");
+        }
+
+        if (!IsAlive)
+        {
+            return PowerUpType.None;
+        }
+
+        var previous = Buff?.Type ?? PowerUpType.None;
+        Buff = new ActiveBuff(type, durationTicks);
+        return previous;
+    }
+    public PowerUpType? TickBuff()
+    {
+        if (Buff is not { } buff)
+        {
+            return null;
+        }
+
+        if (buff.TicksRemaining <= 1)
+        {
+            Buff = null;
+            return buff.Type;
+        }
+
+        Buff = buff with { TicksRemaining = buff.TicksRemaining - 1 };
+        return null;
+    }
+    public PowerUpType ClearBuff()
+    {
+        var previous = Buff?.Type ?? PowerUpType.None;
+        Buff = null;
+        return previous;
     }
 }
