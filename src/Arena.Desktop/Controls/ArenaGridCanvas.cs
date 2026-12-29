@@ -1,9 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Text;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using Arena.Contracts;
@@ -12,8 +9,6 @@ namespace Arena.Desktop.Controls
 {
     public partial class ArenaGridCanvas : FrameworkElement
     {
-        private readonly ToolTip _hoverTip = new() { Placement = PlacementMode.Relative };
-        private (int Col, int Row) _hoverTile = (-1, -1);   // last tile the mouse was over; (-1, -1) = none
         private const double BarHeight = 5;    // includes a 1px dark border around the fill
         private readonly record struct BoardLayout(double Left, double Top, double Tile, int Columns, int Rows);
         private BoardLayout _layout = new BoardLayout(0, 0, 0, 0, 0);
@@ -26,7 +21,7 @@ namespace Arena.Desktop.Controls
         nameof(Snapshot),
         typeof(GridSnapshot),
         typeof(ArenaGridCanvas),
-        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+                new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender, OnSnapshotChanged));
 
 
         public static readonly DependencyProperty LocalPlayerIdProperty =
@@ -61,6 +56,7 @@ namespace Arena.Desktop.Controls
             get => (int?)GetValue(SelectedEntityIdProperty);
             set => SetValue(SelectedEntityIdProperty, value);
         }
+
         public ArenaGridCanvas()
         {
             SizeChanged += (_, _) => InvalidateVisual();
@@ -141,39 +137,17 @@ namespace Arena.Desktop.Controls
                 }
             }
 
-            foreach (var powerup in snapshot.PowerUps.Where(p => p.ArmingTicksRemaining > 0))
+            foreach (var powerup in snapshot.PowerUps)
             {
-                if (powerup.Type == PowerUpType.ShockwaveCore)
+                if (powerup.Type != PowerUpType.ShockwaveCore) continue;
+
+                DrawShockwaveDangerZone(dc, powerup);
+                if (powerup.ArmingTicksRemaining > 0)
                 {
-                    DrawShockwaveDangerZone(dc, powerup);
                     DrawPowerUp(dc, TileRect(powerup.X, powerup.Y), powerup);
                 }
             }
 
-        }
-        protected override void OnMouseMove(MouseEventArgs e)
-        {
-            base.OnMouseMove(e);
-            Point p = e.GetPosition(this);
-
-            TryGetTile(p, out int col, out int row);          // (-1, -1) when off the board
-            if ((col, row) == _hoverTile) return;             // same tile as last time: do nothing
-            _hoverTile = (col, row);
-
-            var entity = col >= 0 ? Snapshot?.GetEntityAt(col, row) : null;
-            if (entity is null) { _hoverTip.IsOpen = false; return; }
-
-            _hoverTip.Content =
-                $"#{entity.Id}  Player {entity.PlayerId}\nHP {entity.Health}  ATK {entity.AttackPower}\nK/D {entity.Kills}/{entity.Deaths}";
-            _hoverTip.HorizontalOffset = p.X + 14;            // just right of and below the cursor
-            _hoverTip.VerticalOffset = p.Y + 14;
-            _hoverTip.IsOpen = true;
-        }
-        protected override void OnMouseLeave(MouseEventArgs e)
-        {
-            base.OnMouseLeave(e);
-            _hoverTile = (-1, -1);
-            _hoverTip.IsOpen = false;
         }
         private Rect TileRect(int col, int row, double inset = 0) => new(
             _layout.Left + col * _layout.Tile + inset,

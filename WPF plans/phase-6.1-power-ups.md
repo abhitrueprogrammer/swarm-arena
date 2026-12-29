@@ -562,8 +562,8 @@ case AttackCommand attackCommand:
      - `PiercingLance`: violet (`#A855F7`) directional spear / chevron
      - `ReflectShield`: cyan (`#06B6D4`) shield hexagon
      - `ShockwaveCore`: red (`#EF4444`) concentric rings (pulsing via `ArmingTicksRemaining / (double)GameRules.ShockwaveArmingTicks` with faint `(2 * GameRules.ShockwaveRadius + 1)×(2 * GameRules.ShockwaveRadius + 1)` danger outline while `ArmingTicksRemaining > 0`)
-   - Draw a thick, type-colored draining ring around entities with `Buff is { } buff` proportional to `buff.TicksRemaining / (double)GameRules.TimedBuffDurationTicks`.
    - Do not cache pickups (draw `Snapshot.PowerUps` directly each frame). In the `Snapshot` property-changed callback, if `MatchId` changed or `Tick` went down, close `_hoverTip` and reset `_hoverTile = (-1, -1)` (no `ArenaViewModel` wiring needed).
+   - Draw a thick, type-colored draining ring around entities with `Buff is { } buff` proportional to `buff.TicksRemaining / (double)GameRules.TimedBuffDurationTicks`.
    - Update `OnMouseMove` tooltip to show pickup info (type + arming/TTL remaining) on empty pickup tiles, entity info (including active buff remaining) on entity tiles, and combined entity + arming `ShockwaveCore` info when both share a tile.
 
 2. **`ViewModel/EventFeedViewModel.cs`:**

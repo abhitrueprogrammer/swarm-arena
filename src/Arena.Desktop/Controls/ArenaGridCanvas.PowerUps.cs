@@ -39,7 +39,11 @@ namespace Arena.Desktop.Controls
             var origin = TileRect(powerup.X - radius, powerup.Y - radius);
             var dangerRect = new Rect(origin.X, origin.Y, zoneSize, zoneSize);
 
-            dc.DrawRectangle(_shockwaveDangerFillBrush, _shockwaveDangerPen, dangerRect);
+            bool isArming = powerup.ArmingTicksRemaining > 0;
+            dc.DrawRectangle(
+                isArming ? _shockwaveDangerFillBrush : _shockwaveArmedDangerFillBrush,
+                isArming ? _shockwaveDangerPen : _shockwaveArmedDangerPen,
+                dangerRect);
         }
 
         private static void DrawCross(DrawingContext dc, Brush brush, Rect tileRect)

@@ -17,6 +17,7 @@ namespace Arena.Desktop.Controls
         private static readonly Brush _reflectShieldBrush = MakeBrush(Color.FromRgb(0x06, 0xB6, 0xD4));     // #06B6D4 cyan
         private static readonly Brush _shockwaveBrush = _healthLowBrush;                                    // #EF4444 red
         private static readonly Brush _shockwaveDangerFillBrush = MakeBrush(Color.FromArgb(0x1A, 0xEF, 0x44, 0x44)); // ~10% alpha red
+        private static readonly Brush _shockwaveArmedDangerFillBrush = MakeBrush(Color.FromArgb(0x0D, 0xEF, 0x44, 0x44)); // ~5% alpha red
 
         // Power-up & UI pens
         private static readonly Pen _whirlwindPen = MakePen(_whirlwindBrush, 2.0);
@@ -24,6 +25,7 @@ namespace Arena.Desktop.Controls
         private static readonly Pen _reflectShieldPen = MakePen(_reflectShieldBrush, 2.0);
         private static readonly Pen _shockwavePen = MakePen(_shockwaveBrush, 1.5);
         private static readonly Pen _shockwaveDangerPen = MakePen(Color.FromArgb(0x88, 0xEF, 0x44, 0x44), 1.5, DashStyles.Dash);
+        private static readonly Pen _shockwaveArmedDangerPen = MakePen(Color.FromArgb(0x44, 0xEF, 0x44, 0x44), 1.5, DashStyles.Dash);
         private static readonly Pen _ownerPen = MakePen(Color.FromRgb(0xF8, 0xFA, 0xFC), 2.0);     // #F8FAFC off-white, 2 thick
         private static readonly Pen _selectionPen = MakePen(Color.FromRgb(0xFF, 0xFF, 0x00), 3.0); // #FFFF00 bright yellow, 3 thick
 
