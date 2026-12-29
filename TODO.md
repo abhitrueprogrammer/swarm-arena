@@ -1,112 +1,42 @@
-# Transient Visual Effects (FX) TODO (`Arena.Desktop`)
 
-Fading combat, cast, death, and spawn effects on `ArenaGridCanvas`, fed by `ArenaViewModel.TickReceived` and cleared via `ArenaViewModel.EffectsCleared`.
 
-**Render order inside `ArenaGridCanvas.OnRender` (after `ShockwaveCore` loop):**
-1. Area pass: `SpawnPulse`, `RespawnPulse`, `Sweep`, `Blast`, `HitFlash`, `DeathBurst`
-2. Line/beam pass: `LanceBeam`, `ShieldReflect`, `StrikeLine`
+# Persistence Restart Cleanup (`Arena.Server`)
 
----
+Aborted/interrupted matches do not count toward match stats or `leaderboard:global`; `MatchParticipant` (completed matches only) is the single source of truth, and Redis `leaderboard:global` is rebuilt from it on startup.
 
-## Stage 1: Signal Clearing in `ArenaViewModel`
-
-- [ ] In [ArenaViewModel.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Desktop/ViewModel/ArenaViewModel.cs):
-  - Add `public event Action? EffectsCleared;`
-  - In `ClearTrackedEntities()` ([ArenaViewModel.cs:98](file:///D:/git/sexy_sexy_arena/src/Arena.Desktop/ViewModel/ArenaViewModel.cs#L98)): invoke `EffectsCleared?.Invoke()` so logout clears stale FX.
-  - **Do not clear on `MatchEnded` or `MatchStarted`:** `ArenaWorker` ticks continuously at 50 ms with no inter-match pause, so clearing on either wipes out the final kill's `1200 ms` `DeathBurst` after 50–100 ms. Let active FX fade out naturally; clear only on logout.
-
-- [ ] Verify: `dotnet build src\Arena.Desktop\Arena.Desktop.csproj` and existing `ArenaViewModelTests` passes untouched.
-
----
-
-## Stage 2: Build, Render & Animate in `ArenaGridCanvas` + `MainWindow`
-
-- [ ] **Update [ArenaGridCanvas.Brushes.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Desktop/Controls/ArenaGridCanvas.Brushes.cs)** (all frozen, zero per-frame allocations):
-  - Reuse existing: `_whirlwindRingPen` (line 29) for `Sweep`, `_reflectShieldPen` (line 28) for `RespawnPulse`.
-  - Add:
-    - `_fxHitFillBrush = MakeBrush(Color.FromArgb(0x73, 0xEF, 0x44, 0x44))` *(~45% alpha red so victim + health bar stay visible)*
-    - `_fxStrikePen = MakePen(_healthLowBrush, 2.0)` *(reused for both `StrikeLine` and `DeathBurst`)*
-    - `_fxJoinPen = MakePen(_healthHighBrush, 2.0)`
-    - `_fxLanceGlowPen = MakePen(Color.FromArgb(0x66, 0xA8, 0x55, 0xF7), 8.0)`
-    - `_fxLanceCorePen = MakePen(Color.FromRgb(0xE9, 0xD5, 0xFF), 2.5)`
-    - `_fxSweepFillBrush = MakeBrush(Color.FromArgb(0x33, 0xF9, 0x73, 0x16))`
-    - `_fxBlastFillBrush = MakeBrush(Color.FromArgb(0x33, 0xEF, 0x44, 0x44))`
-    - `_fxBlastPen = MakePen(_shockwaveBrush, 2.5)`
-    - `_fxReflectPen = MakePen(ReflectShieldBrush, 2.5)`
-
-- [ ] **Create `src/Arena.Desktop/Controls/ArenaGridCanvas.Effects.cs`**:
-  - `public const int MaxActiveEffects = 300;`
-  - `_activeEffects` list + `_fxTimer` (`DispatcherTimer`, `33 ms` interval, `DispatcherPriority.Render`), running **only** while `_activeEffects.Count > 0 && IsLoaded`.
-  - `internal static List<TransientVisualEffect> BuildEffects(IReadOnlyList<Event> events, DateTime nowUtc)` (return empty fast when `events.Count == 0`):
-    - `PiercingLanceFired` → `LanceBeam` `(OriginX, OriginY)` → `(EndX, EndY)` (`350 ms`) — emit even on 0 hits.
-    - `WhirlwindSwung` → `Sweep` `(X, Y)`, `Radius = 1` (`300 ms`) — emit even on 0 hits.
-    - `ShockwaveDetonated` → `Blast` `(X, Y)`, `Radius = ev.Radius` (`450 ms`) — emit even on 0 hits.
-    - `EntityHitEvent` *(route on `ev.Source`, never snapshot `Buff`)*:
-      - `Melee` → `HitFlash` at `(VictimX, VictimY)` (`250 ms`), plus `StrikeLine` at `(VictimX, VictimY)` with target `(AttackerX, AttackerY)` (`250 ms`).
-      - `Reflect` → `ShieldReflect` at `(AttackerX, AttackerY)` (shield owner) with target `(VictimX, VictimY)` (original attacker) (`300 ms`).
-      - `Whirlwind`, `PiercingLance`, `Shockwave` → `HitFlash` at `(VictimX, VictimY)` only (`250 ms`).
-    - `EntityDeathEvent` → `DeathBurst` at `(VictimX, VictimY)` (`1200 ms`).
-    - `EntityJoined` → `SpawnPulse` at `((int)ev.X, (int)ev.Y)` (`400 ms`).
-    - `EntityRespawned` → `RespawnPulse` at `((int)ev.X, (int)ev.Y)` (`400 ms`).
-  - `AddEffects(IReadOnlyList<Event> events)` — call `BuildEffects(events, DateTime.UtcNow)`; no-op if empty; call `PruneExpiredAndCap`, append, trim oldest past `MaxActiveEffects`, ensure `_fxTimer.Start()`, `InvalidateVisual()`.
-  - `ClearEffects()` — clear list, stop timer, `InvalidateVisual()`.
-  - `internal static void PruneExpiredAndCap(List<TransientVisualEffect> effects, DateTime nowUtc, int maxCount = MaxActiveEffects)` — **prune expired first**, then trim oldest overflow.
-  - `internal static double ComputeProgress(TransientVisualEffect fx, DateTime nowUtc)` — `Math.Clamp((nowUtc - fx.CreatedUtc).TotalMilliseconds / fx.DurationMs, 0, 1)`.
-  - Timer tick: prune expired, stop timer if empty, `InvalidateVisual()`.
-  - `Unloaded` stops `_fxTimer`; `Loaded` restarts it if `_activeEffects.Count > 0`.
-  - `DrawEffects(DrawingContext dc, DateTime nowUtc)`:
-    - Prune expired first; fade each item with `dc.PushOpacity(alpha)` / `dc.Pop()` (`alpha = 1.0 - progress`).
-    - Area pass:
-      - `SpawnPulse` / `RespawnPulse`: expanding ellipse (`0.25 → 0.95 * tile`) with `_fxJoinPen` (green) or `_reflectShieldPen` (cyan).
-      - `Sweep`: 3×3 `_fxSweepFillBrush` + expanding ellipse (`0.5 → 1.6 * tile`) with `_whirlwindRingPen`.
-      - `Blast`: `(2r+1)×(2r+1)` `_fxBlastFillBrush` + `_fxBlastPen` + expanding ring (`0.3 → (r + 0.6) * tile`).
-      - `HitFlash`: `TileRect(fx.X, fx.Y, inset)` filled with `_fxHitFillBrush`.
-      - `DeathBurst`: expanding ring (`0.2 → 1.1 * tile`) + `X` inside `TileRect(fx.X, fx.Y)` with `_fxStrikePen`.
-    - Line/beam pass:
-      - `LanceBeam`: `_fxLanceGlowPen` + `_fxLanceCorePen` between tile centers.
-      - `ShieldReflect`: shield circle at `(X, Y)` + line to `(TargetX, TargetY)` with `_fxReflectPen` (skip line if same tile).
-      - `StrikeLine`: line from `(TargetX, TargetY)` → `(X, Y)` with `_fxStrikePen`.
-
-- [ ] **Update [ArenaGridCanvas.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Desktop/Controls/ArenaGridCanvas.cs)**: call `DrawEffects(dc, DateTime.UtcNow);` right after the `ShockwaveCore` loop (around line 153).
-
-- [ ] **Update [MainWindow.xaml](file:///D:/git/sexy_sexy_arena/src/Arena.Desktop/MainWindow.xaml#L183) & [MainWindow.xaml.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Desktop/MainWindow.xaml.cs)**:
-  - Add `x:Name="ArenaCanvas"` on `<controls:ArenaGridCanvas>`.
-  - In `MainWindow` constructor (both are singletons — no `Closed` unsubscribe needed):
-    ```csharp
-    _viewModel.Arena.TickReceived += (_, events, _) =>
-    {
-        if (events.Count > 0)
-            ArenaCanvas.AddEffects(events);
-    };
-    _viewModel.Arena.EffectsCleared += ArenaCanvas.ClearEffects;
-    ```
-
-- [ ] Verify: `dotnet build src\Arena.Desktop\Arena.Desktop.csproj`
+- [ ] In [PersistenceWorker.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Services/PersistenceWorker.cs):
+  - In `RehydrateRedisAsync` ([lines 58-102](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Services/PersistenceWorker.cs#L58-L102)):
+    - Query stale `MatchRecord` rows with `Status == MatchStatus.InProgress`.
+    - Delete their orphaned `KillEventRecord` rows (`ExecuteDeleteAsync`).
+    - Mark them `MatchStatus.Aborted` with `EndedAt = DateTimeOffset.UtcNow`, call `SaveChangesAsync`, and log the aborted count.
+    - Rebuild `leaderboard:global` solely from `MatchParticipant` (kills from aborted matches roll back on restart).
+  - Remove the unused `leaderboard:match:{matchId}` Redis key:
+    - Startup rebuild block in `RehydrateRedisAsync` ([lines 78-101](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Services/PersistenceWorker.cs#L78-L101)).
+    - Live `SortedSetIncrementAsync` in `EntityDeathEvent` ([line 171](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Services/PersistenceWorker.cs#L171)).
+    - `KeyDeleteAsync` in `MatchEnded` ([line 208](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Services/PersistenceWorker.cs#L208)).
+  - Wrap `RehydrateRedisAsync(stoppingToken)` ([line 20](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Services/PersistenceWorker.cs#L20)) in error handling / retry so a startup Redis or SQLite hiccup doesn't exit `PersistenceWorker`.
+  - In `MatchEnded` ([lines 202-204](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Services/PersistenceWorker.cs#L202-L204)), run `SaveChangesAsync(ct)` *before* `ExecuteDeleteAsync` on `KillEventRecord` (or wrap both in a transaction) so a failed save doesn't wipe kill events while leaving the match `InProgress`.
+  - Handle `MatchStarted` persistence failure ([line 34](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Services/PersistenceWorker.cs#L34)) so `_currentDbMatchId` doesn't silently stay `null` for the rest of the match.
+- [ ] Verify: `dotnet test tests\Arena.Server.Tests\Arena.Server.Tests.csproj`
+- [ ] Optional: add a `PersistenceWorker` restart test verifying stale `InProgress` matches become `Aborted`, their `KillEventRecord` rows are deleted, and `leaderboard:global` reflects `MatchParticipant` only.
+- [ ] Optional: delete any leftover `leaderboard:match:*` keys from existing Redis instances if any are still running.
 
 ---
 
-## Stage 3: Unit Tests (`tests/Arena.Desktop.Tests/VisualEffectTests.cs`)
+# Reliability Follow-ups (`Arena.Server` & `Arena.Desktop`)
 
-- [ ] Cast events (`PiercingLanceFired`, `WhirlwindSwung`, `ShockwaveDetonated`) emit once on 0 hits.
-- [ ] `EntityHitEvent` routing:
-  - `Melee` → `HitFlash` at `(VictimX, VictimY)` + `StrikeLine` to `(AttackerX, AttackerY)`.
-  - `Reflect` → `ShieldReflect` anchored at `(AttackerX, AttackerY)` targeting `(VictimX, VictimY)` (including long-range reflects).
-  - `Whirlwind`, `PiercingLance`, `Shockwave` → `HitFlash` at `(VictimX, VictimY)` only.
-- [ ] `EntityDeathEvent` → `DeathBurst` at `(VictimX, VictimY)`.
-- [ ] `EntityJoined` emits `SpawnPulse` and `EntityRespawned` emits `RespawnPulse`.
-- [ ] `PruneExpiredAndCap` prunes expired before trimming oldest past `300`.
-- [ ] `ComputeProgress` clamps to `[0, 1]`.
-- [ ] `ArenaViewModel`: `ClearTrackedEntities()` raises `EffectsCleared`; `MatchEnded` does **not** raise `EffectsCleared`.
-- [ ] Run: `dotnet test tests\Arena.Desktop.Tests\Arena.Desktop.Tests.csproj`
-
----
-
-## Stage 4: Manual Verification
-
-- [ ] Melee hit flashes victim transparently red (bot + health bar still readable) with short strike line (~250 ms).
-- [ ] Whirlwind, Piercing Lance, and Shockwave shapes draw even on 0 hits; hits flash red without extra strike lines.
-- [ ] Reflect Shield draws cyan flash + line back to attacker (including long-range `PiercingLance` reflects).
-- [ ] Deaths show lingering red ring + `X` (~1.2 s) on the exact death tile (even if victim moved and died on the same tick).
-- [ ] Joins pulse green, respawns pulse cyan (~400 ms).
-- [ ] Final kill fades out at match end; logout clears live effects immediately.
-- [ ] Minimize/restore during heavy brawl: flat memory, cap at 300, no stutter.
+- [ ] **Guard `LeaderboardBroadcaster` loop** ([LeaderboardBroadcaster.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Services/LeaderboardBroadcaster.cs#L11-L23)):
+  - Wrap the Redis `SortedSetRangeByRankWithScoresAsync` + broadcast inside `try/catch` (and log errors) so a transient Redis hiccup doesn't stop the 2 s broadcast loop until restart.
+- [ ] **Optional: guard `ArenaWorker` tick loop** ([ArenaWorker.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Services/ArenaWorker.cs#L26-L49)):
+  - Wrap tick execution in `try/catch` so an unexpected exception doesn't stop the 20 Hz simulation loop.
+- [ ] **Fix `_pendingSpawns` mismatch on cancelled joins** ([EntityRosterViewModel.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Desktop/ViewModel/EntityRosterViewModel.cs#L91)):
+  - Hitting `MaxEntitiesPerPlayer` in [Arena.Commands.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.Commands.cs#L62) emits `ActionCancelled` with `CommandType: "JoinCommand"`, not `"Join"`, so `_pendingSpawns` never decrements on that path.
+  - `"Join"` failures in [Arena.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.cs#L144) and [Arena.Commands.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.Commands.cs#L163) carry no `PlayerId`, so another player's failed join also decrements the local `_pendingSpawns`.
+- [ ] **Flush tick coalescer on logout** ([ArenaViewModel.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Desktop/ViewModel/ArenaViewModel.cs#L98-L103)):
+  - Call `_coalescer.TryConsume(out _, out _, out _)` in `ClearTrackedEntities()` so an already-queued `Render`-priority `DrainPendingTicks` callback can't repopulate `LatestSnapshot`, `_trackedEntities`, `MatchId`, standings, or feed with stale pre-logout data after `ResetArenaState()`.
+- [ ] **Optional: expand `Arena.Server.Tests`**:
+  - Currently only covers `PlayerConnectionTrackerTests` (5 tests); add tests for `PersistenceWorker`, `LeaderboardBroadcaster`, and `ArenaBroadcaster`.
+- [ ] **Bound `eventChannel` in `Arena.Bot.Worker`** ([Worker.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Bot.Worker/Worker.cs#L22-L30)):
+  - `snapshotChannel` is bounded (`1`, `DropOldest`), while `eventChannel` is unbounded. Cap it (e.g., `500` batches with `DropOldest` — ~25 s at 20 Hz) to bound memory if the worker stalls.
+- [ ] **Clamp respawn countdown upper bound** ([OwnedEntityState.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Desktop/Models/OwnedEntityState.cs#L56-L61)):
+  - Change `Math.Max(0, ...)` to `Math.Clamp(..., 0, GameRules.RespawnTicks / GameRules.TicksPerSecond)` so a `Tick = 0` rollover/placeholder snapshot while `DiedAtTick` is still set can't spike the countdown above `3.0s`.
