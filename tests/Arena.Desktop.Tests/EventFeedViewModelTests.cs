@@ -203,4 +203,61 @@ public sealed class EventFeedViewModelTests
         var item = Assert.Single(VisibleItems(feed));
         Assert.False(item.IsMine);
     }
+
+    [Fact]
+    public async Task PowerUpEvents_FormatAndFilterInAllAndMine_CastAndMapLifecycleEventsAreSkipped()
+    {
+        var (feed, arena, connection, runner) = CreateSut();
+        await using var _ = runner;
+
+        var owned = new EntitySnapshot(5, LocalPlayerId, 1, 2, IsAlive: true, Deaths: 0, Kills: 0, Health: 100, AttackPower: 10);
+        var enemy = new EntitySnapshot(6, 2, 4, 4, IsAlive: true, Deaths: 0, Kills: 0, Health: 100, AttackPower: 10);
+
+        connection.PublishTick(
+            40,
+            [
+                // Skipped events (must NOT appear or fall through to "-")
+                new PowerUpSpawned(40, 0, PowerUpType.WhirlwindBlade, 10, 10),
+                new PowerUpExpired(40, 1, PowerUpType.RepairKit, 2, 2),
+                new PiercingLanceFired(40, 5, LocalPlayerId, 1, 2, 31, 2),
+                new WhirlwindSwung(40, 5, LocalPlayerId, 1, 2),
+                new ShockwaveDetonated(40, 5, LocalPlayerId, 10, 10, GameRules.ShockwaveRadius),
+
+                // Shown events
+                new PowerUpPicked(40, 2, PowerUpType.PiercingLance, 5, LocalPlayerId, 1, 2, PowerUpType.WhirlwindBlade),
+                new PowerUpPicked(40, 3, PowerUpType.RepairKit, 6, 2, 4, 4),
+                new BuffExpired(40, 5, LocalPlayerId, PowerUpType.PiercingLance),
+                new BuffExpired(40, 6, 2, PowerUpType.ReflectShield)
+            ],
+            owned,
+            enemy);
+        arena.DrainPendingTicks();
+
+        var allItems = VisibleItems(feed);
+        Assert.Equal(4, allItems.Count);
+        Assert.DoesNotContain(allItems, i => i.Text == "-");
+        Assert.All(allItems, i => Assert.Equal(EventFeedCategory.Info, i.Category));
+
+        var minePicked = allItems[0];
+        Assert.True(minePicked.IsMine);
+        Assert.Contains("PiercingLance", minePicked.Text);
+        Assert.Contains("WhirlwindBlade", minePicked.Text); // ReplacedBuff included
+
+        var enemyPicked = allItems[1];
+        Assert.False(enemyPicked.IsMine);
+        Assert.Contains("RepairKit", enemyPicked.Text);
+
+        var mineExpired = allItems[2];
+        Assert.True(mineExpired.IsMine);
+        Assert.Contains("PiercingLance", mineExpired.Text);
+
+        var enemyExpired = allItems[3];
+        Assert.False(enemyExpired.IsMine);
+        Assert.Contains("ReflectShield", enemyExpired.Text);
+
+        feed.SetFilterCommand.Execute("Mine");
+        var mineItems = VisibleItems(feed);
+        Assert.Equal(2, mineItems.Count);
+        Assert.All(mineItems, i => Assert.True(i.IsMine));
+    }
 }

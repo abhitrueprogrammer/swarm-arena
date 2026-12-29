@@ -12,13 +12,13 @@ public partial class ArenaObject
 
     private readonly Dictionary<int, Entity> _entities = new();
     // entities remember their positions, and the grid is a 2D array of entities. The arena is responsible for processing commands and updating the grid and entities accordingly.
-    private int tick = 0;
+    private int _tick = 0;
 
     private int _seed = 0;
     private int _matchDurationTicks = 1;
     private readonly List<Event> _tickEvents = new();
 
-    private void Emit(Event e) => _tickEvents.Add(e);
+    private void Emit(Event gameEvent) => _tickEvents.Add(gameEvent);
 
     public ArenaObject(int? seed = null, int matchDurationTicks = GameRules.MatchDurationTicks)
     {
@@ -48,21 +48,21 @@ public partial class ArenaObject
 
     public (GridSnapshot Grid, IReadOnlyList<Event> Events) Step(TickCommands commands)
     {
-        tick++;
+        _tick++;
         _tickEvents.Clear();
 
         // if match is not started, start the match. By starting, means entities are placed randomly on the a spot
-        if (tick == 1)
+        if (_tick == 1)
         {
             StartMatch();
             Emit(new MatchStarted(_seed, ++_matchId));
         }
 
         // check if match ended. If yes, emit Winner event and cleanup
-        if (tick == _matchDurationTicks)
+        if (_tick == _matchDurationTicks)
         {
             var winner = GetWinner();
-            Emit(new MatchEnded(tick, winner ?? 0, _matchId));
+            Emit(new MatchEnded(_tick, winner ?? 0, _matchId));
             ResetBoard();
         }
         else
@@ -92,7 +92,7 @@ public partial class ArenaObject
             {
                 if (contested.Contains(command))
                 {
-                    Emit(new ActionCancelled(tick, command.EntityId, nameof(MoveCommand), "Movement contested by another entity."));
+                    Emit(new ActionCancelled(_tick, command.EntityId, nameof(MoveCommand), "Movement contested by another entity."));
                     continue;
                 }
                 ProcessActionCommand(command);
@@ -112,7 +112,7 @@ public partial class ArenaObject
             // Respawns
             foreach (var entity in _entities.Values.Where(e => !e.IsAlive).ToList())
             {
-                if (entity.CanRespawn(tick, GameRules.RespawnTicks))
+                if (entity.CanRespawn(_tick, GameRules.RespawnTicks))
                 {
                     RespawnEntity(entity);
                 }
@@ -124,7 +124,7 @@ public partial class ArenaObject
             {
                 if (entity.IsAlive && entity.TickBuff() is { } expiredType)
                 {
-                    Emit(new BuffExpired(tick, entity.Id, entity.PlayerId, expiredType));
+                    Emit(new BuffExpired(_tick, entity.Id, entity.PlayerId, expiredType));
                 }
             }
             UpdatePowerUps();
@@ -132,26 +132,26 @@ public partial class ArenaObject
 
         // Publish
 
-        return (_grid.CreateSnapshot() with { Tick = tick, MatchId = _matchId, PowerUps = _powerUps.ToArray() }, _tickEvents.ToArray());
+        return (_grid.CreateSnapshot() with { Tick = _tick, MatchId = _matchId, PowerUps = _powerUps.ToArray() }, _tickEvents.ToArray());
     }
 
     public void StartMatch()
     {
         foreach (var entity in _entities.Values.OrderBy(e => e.Id))
         {
-            if (!TryGetRandomFreeCellExcludingPowerUps(out var x, out var y))
+            if (!TryGetRandomFreeCellExcludingPowerUps(out var spawnX, out var spawnY))
             {
-                Emit(new ActionCancelled(tick, entity.Id, "Join", "No free cells available for joining."));
+                Emit(new ActionCancelled(_tick, entity.Id, "Join", "No free cells available for joining."));
                 continue;
             }
 
-            _grid.TryPlace(x, y, entity);
+            _grid.TryPlace(spawnX, spawnY, entity);
         }
     }
 
     public void ResetBoard()
     {
-        tick = 0;
+        _tick = 0;
         ResetPowerUps();
         _grid.Reset();
         foreach (var entity in _entities.Values)

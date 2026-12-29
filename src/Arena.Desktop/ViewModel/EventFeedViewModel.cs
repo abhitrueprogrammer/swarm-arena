@@ -137,28 +137,19 @@ public partial class EventFeedViewModel : ObservableObject, IDisposable
     /// Converts an <see cref="Arena.Contracts"/> <see cref="Event"/> into an <see cref="EventFeedItem"/>.
     /// Returns <see langword="null"/> for event types that should be ignored.
     /// </summary>
-    /// <remarks>
-    /// Handle:
-    /// <list type="bullet">
-    ///   <item><see cref="MatchStarted"/>: <c>MatchId</c>, <c>Seed</c> (note constructor arg order is <c>(seed, matchId)</c>).</item>
-    ///   <item><see cref="MatchEnded"/>: <c>Tick</c>, <c>WinnerId</c>, <c>MatchId</c>.</item>
-    ///   <item><see cref="EntityJoined"/>: <c>Tick</c>, <c>EntityId</c>, <c>PlayerId</c>, <c>X</c>, <c>Y</c>.</item>
-    ///   <item><see cref="EntityRemoved"/>: <c>Tick</c>, <c>EntityId</c>.</item>
-    ///   <item><see cref="EntityHitEvent"/>: <c>Tick</c>, <c>AttackerId</c>, <c>VictimId</c>, <c>Damage</c>, <c>AttackerPlayerId</c>, <c>VictimPlayerId</c>.</item>
-    ///   <item><see cref="EntityDeathEvent"/>: <c>Tick</c>, <c>VictimId</c>, <c>KillerIds</c>, <c>VictimPlayerId</c>, <c>KillerPlayerIds</c>.</item>
-    ///   <item><see cref="EntityRespawned"/>: <c>Tick</c>, <c>EntityId</c>, <c>X</c>, <c>Y</c>.</item>
-    ///   <item><see cref="ActionCancelled"/>: <c>Tick</c>, <c>EntityId</c>, <c>CommandType</c>, <c>Reason</c>.</item>
-    /// </list>
-    /// </remarks>
     private EventFeedItem? FormatEvent(
         Event ev,
         int localPlayerId)
     {
-        if (ev is EntityHitEvent)
+        if (ev is EntityHitEvent
+            or PowerUpSpawned
+            or PowerUpExpired
+            or PiercingLanceFired
+            or WhirlwindSwung
+            or ShockwaveDetonated)
         {
             return null;
         }
-
         return new EventFeedItem(
             Tick: ev.Tick,
             Text: ev switch
@@ -167,9 +158,11 @@ public partial class EventFeedViewModel : ObservableObject, IDisposable
                 MatchEnded me => $"Match ended: winner={me.WinnerId}, matchId={me.MatchId}",
                 EntityJoined ej => $"Entity joined: entityId={ej.EntityId}, playerId={ej.PlayerId}, x={ej.X}, y={ej.Y}",
                 EntityRemoved er => $"Entity removed: entityId={er.EntityId}",
-                EntityDeathEvent ed => $"Entity death: victimId={ed.VictimId}, killerIds=[{string.Join(',', ed.KillerIds)}]",
+                EntityDeathEvent ed => $"Entity death: victimId={ed.VictimId}, killerIds=[{string.Join(',', ed.KillerIds ?? Array.Empty<int>())}]",
                 EntityRespawned er => $"Entity respawned: entityId={er.EntityId}, x={er.X}, y={er.Y}",
+                BuffExpired be => $"Buff expired: entityId={be.EntityId}, buffType={be.Type}",
                 ActionCancelled ac => $"Action cancelled: entityId={ac.EntityId}, commandType={ac.CommandType}, reason={ac.Reason}",
+                PowerUpPicked pp => $"Power-up picked: entityId={pp.EntityId}, powerUpType={pp.Type}{(pp.ReplacedBuff != PowerUpType.None ? $", replaced={pp.ReplacedBuff}" : "")}",
                 _ => "-"
             }
             ,
@@ -182,6 +175,8 @@ public partial class EventFeedViewModel : ObservableObject, IDisposable
                 EntityDeathEvent => EventFeedCategory.Kill,
                 EntityRespawned => EventFeedCategory.Info,
                 ActionCancelled => EventFeedCategory.Cancelled,
+                PowerUpPicked => EventFeedCategory.Info,
+                BuffExpired => EventFeedCategory.Info,
                 _ => EventFeedCategory.Info
             }
             ,
@@ -192,6 +187,8 @@ public partial class EventFeedViewModel : ObservableObject, IDisposable
                 EntityDeathEvent ed => ed.VictimPlayerId == localPlayerId || ed.KillerPlayerIds.Contains(localPlayerId),
                 EntityRespawned er => _ownedEntityIds.Contains(er.EntityId),
                 ActionCancelled ac => _ownedEntityIds.Contains(ac.EntityId),
+                PowerUpPicked pp => pp.PlayerId == localPlayerId,
+                BuffExpired be => be.PlayerId == localPlayerId,
                 _ => false
             });
     }

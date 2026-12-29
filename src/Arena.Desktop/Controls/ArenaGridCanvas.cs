@@ -10,20 +10,13 @@ using Arena.Contracts;
 
 namespace Arena.Desktop.Controls
 {
-    public class ArenaGridCanvas : FrameworkElement
+    public partial class ArenaGridCanvas : FrameworkElement
     {
         private readonly ToolTip _hoverTip = new() { Placement = PlacementMode.Relative };
         private (int Col, int Row) _hoverTile = (-1, -1);   // last tile the mouse was over; (-1, -1) = none
         private const double BarHeight = 5;    // includes a 1px dark border around the fill
         private readonly record struct BoardLayout(double Left, double Top, double Tile, int Columns, int Rows);
         private BoardLayout _layout = new BoardLayout(0, 0, 0, 0, 0);
-        private static readonly Brush _barBackBrush = MakeBrush(Color.FromRgb(0x0F, 0x17, 0x2A));    // #0F172A dark navy
-        private static readonly Brush _healthHighBrush = MakeBrush(Color.FromRgb(0x22, 0xC5, 0x5E)); // #22C55E green
-        private static readonly Brush _healthMidBrush = MakeBrush(Color.FromRgb(0xF5, 0x9E, 0x0B));  // #F59E0B amber
-        private static readonly Brush _healthLowBrush = MakeBrush(Color.FromRgb(0xEF, 0x44, 0x44));  // #EF4444 red
-
-        private static readonly Pen _ownerPen = MakePen(Color.FromRgb(0xF8, 0xFA, 0xFC), 2.0);  // #F8FAFC off-white, 2 thick
-        private static readonly Pen _selectionPen = MakePen(Color.FromRgb(0xFF, 0xFF, 0x00), 3.0); // #FFFF00 bright yellow, 3 thick
         private const double TileInset = 1.5;
         // <summary>
         // Dependency property for the grid snapshot to be rendered. Provide grid snapshot
@@ -68,23 +61,6 @@ namespace Arena.Desktop.Controls
             get => (int?)GetValue(SelectedEntityIdProperty);
             set => SetValue(SelectedEntityIdProperty, value);
         }
-        private static readonly Brush[] _playerBrushes =
-        {
-            MakeBrush(Color.FromRgb(0xF8, 0x71, 0x71)), // #F87171 red
-            MakeBrush(Color.FromRgb(0x22, 0xD3, 0xEE)), // #22D3EE cyan
-            MakeBrush(Color.FromRgb(0xFA, 0xCC, 0x15)), // #FACC15 yellow
-            MakeBrush(Color.FromRgb(0xC0, 0x84, 0xFC)), // #C084FC purple
-            MakeBrush(Color.FromRgb(0xA3, 0xE6, 0x35)), // #A3E635 lime
-            MakeBrush(Color.FromRgb(0xF4, 0x72, 0xB6)), // #F472B6 pink
-            MakeBrush(Color.FromRgb(0x60, 0xA5, 0xFA)), // #60A5FA blue
-            MakeBrush(Color.FromRgb(0xFB, 0x92, 0x3C)), // #FB923C orange
-            MakeBrush(Color.FromRgb(0x34, 0xD3, 0x99)), // #34D399 emerald
-            MakeBrush(Color.FromRgb(0x81, 0x8C, 0xF8)), // #818CF8 indigo
-            MakeBrush(Color.FromRgb(0xE2, 0xE8, 0xF0)), // #E2E8F0 light gray
-            MakeBrush(Color.FromRgb(0xD6, 0xA7, 0x7A)), // #D6A77A tan
-        };
-        private protected readonly SolidColorBrush _backgroundBrush = MakeBrush(Color.FromRgb(0x1E, 0x1E, 0x1E)); // #1E1E1E dark charcoal gray
-        private protected readonly Pen _gridPen = MakePen(Color.FromRgb(0x66, 0x66, 0x66), 1.0); // #666666 medium gray, 1 thick
         public ArenaGridCanvas()
         {
             SizeChanged += (_, _) => InvalidateVisual();
@@ -127,16 +103,17 @@ namespace Arena.Desktop.Controls
                 double y = top + i * tile;
                 dc.DrawLine(_gridPen, new Point(left, y), new Point(left + boardW, y));
             }
+            double inset = Math.Min(TileInset, tile / 5); //inset for all items, but not more than 1/5 of tile size
+            // draw powerups
+            foreach (var powerup in snapshot.PowerUps.Where(p => p.ArmingTicksRemaining <= 0))
+            {
+                DrawPowerUp(dc, TileRect(powerup.X, powerup.Y), powerup);
+            }
             //draw entities
-            double inset = Math.Min(TileInset, tile / 5); //inset for all entities, but not more than 1/5 of tile size
             int? selectedEntityId = SelectedEntityId;
             foreach (var entity in snapshot.Entities)
             {
-                var rect = new Rect(
-                    left + entity.X * tile + inset,
-                    top + entity.Y * tile + inset,
-                    tile - 2 * inset,
-                    tile - 2 * inset);
+                var rect = TileRect(entity.X, entity.Y, inset);
 
                 if (entity.IsAlive)
                 {
@@ -161,6 +138,15 @@ namespace Arena.Desktop.Controls
                     double half = _selectionPen.Thickness / 2;
                     dc.DrawRectangle(null, _selectionPen,
                         new Rect(rect.X + half, rect.Y + half, rect.Width - 2 * half, rect.Height - 2 * half));
+                }
+            }
+
+            foreach (var powerup in snapshot.PowerUps.Where(p => p.ArmingTicksRemaining > 0))
+            {
+                if (powerup.Type == PowerUpType.ShockwaveCore)
+                {
+                    DrawShockwaveDangerZone(dc, powerup);
+                    DrawPowerUp(dc, TileRect(powerup.X, powerup.Y), powerup);
                 }
             }
 
@@ -189,6 +175,12 @@ namespace Arena.Desktop.Controls
             _hoverTile = (-1, -1);
             _hoverTip.IsOpen = false;
         }
+        private Rect TileRect(int col, int row, double inset = 0) => new(
+            _layout.Left + col * _layout.Tile + inset,
+            _layout.Top + row * _layout.Tile + inset,
+            _layout.Tile - 2 * inset,
+            _layout.Tile - 2 * inset);
+
         private bool TryGetTile(Point p, out int col, out int row)
         {
             col = row = -1;
@@ -227,24 +219,7 @@ namespace Arena.Desktop.Controls
             dc.DrawRectangle(fill, null, new Rect(
                 tileRect.X + 1, y + 1, (tileRect.Width - 2) * fraction, BarHeight - 2));
         }
-        private static SolidColorBrush MakeBrush(Color color)
-        {
-            var brush = new SolidColorBrush(color);
-            brush.Freeze();
-            return brush;
-        }
 
-        private static Pen MakePen(Color color, double thickness)
-        {
-            var pen = new Pen(MakeBrush(color), thickness);
-            pen.Freeze();
-            return pen;
-        }
-        private static Brush BrushForPlayer(int playerId)
-        {
-            int n = _playerBrushes.Length;
-            return _playerBrushes[((playerId % n) + n) % n];
-        }
 
     }
 

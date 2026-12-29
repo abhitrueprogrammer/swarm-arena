@@ -27,14 +27,14 @@ public partial class ArenaObject
 
     private bool TryGetRandomFreeCellExcludingPowerUps(out int x, out int y, bool centralOnly = false)
     {
-        bool IsAllowed(int cx, int cy)
+        bool IsAllowed(int candidateX, int candidateY)
         {
-            if (HasPowerUpAt(cx, cy))
+            if (HasPowerUpAt(candidateX, candidateY))
             {
                 return false;
             }
 
-            return !centralOnly || IsInCentralZone(cx, cy);
+            return !centralOnly || IsInCentralZone(candidateX, candidateY);
         }
 
         return _grid.TryGetRandomFreeCell(_random, IsAllowed, out x, out y);
@@ -74,7 +74,7 @@ public partial class ArenaObject
         _powerUps.Remove(pickup);
 
         PendingShockwave? shockwave = null;
-        var replaced = PowerUpType.None;
+        var replacedBuffType = PowerUpType.None;
         switch (pickup.Type)
         {
             case PowerUpType.RepairKit:
@@ -83,7 +83,7 @@ public partial class ArenaObject
             case PowerUpType.ReflectShield:
             case PowerUpType.WhirlwindBlade:
             case PowerUpType.PiercingLance:
-                replaced = entity.ApplyBuff(pickup.Type, GameRules.TimedBuffDurationTicks);
+                replacedBuffType = entity.ApplyBuff(pickup.Type, GameRules.TimedBuffDurationTicks);
                 break;
             case PowerUpType.ShockwaveCore:
                 shockwave = new PendingShockwave(entity.Id, entity.PlayerId, entity.Position.X, entity.Position.Y);
@@ -92,7 +92,7 @@ public partial class ArenaObject
                 throw new ArgumentOutOfRangeException(nameof(pickup), $"Unknown power-up type: {pickup.Type}");
         }
 
-        Emit(new PowerUpPicked(tick, pickup.Id, pickup.Type, entity.Id, entity.PlayerId, pickup.X, pickup.Y, replaced));
+        Emit(new PowerUpPicked(_tick, pickup.Id, pickup.Type, entity.Id, entity.PlayerId, pickup.X, pickup.Y, replacedBuffType));
         return shockwave;
     }
     private void ResolvePendingShockwaves(List<PendingShockwave>? shockwaves)
@@ -102,21 +102,21 @@ public partial class ArenaObject
             return;
         }
 
-        foreach (var blast in shockwaves)
+        foreach (var shockwave in shockwaves)
         {
-            Emit(new ShockwaveDetonated(tick, blast.EntityId, blast.PlayerId, blast.X, blast.Y, GameRules.ShockwaveRadius));
+            Emit(new ShockwaveDetonated(_tick, shockwave.EntityId, shockwave.PlayerId, shockwave.X, shockwave.Y, GameRules.ShockwaveRadius));
 
-            if (!_entities.TryGetValue(blast.EntityId, out var owner))
+            if (!_entities.TryGetValue(shockwave.EntityId, out var owner))
             {
                 continue;
             }
 
-            for (var dx = -GameRules.ShockwaveRadius; dx <= GameRules.ShockwaveRadius; dx++)
+            for (var offsetX = -GameRules.ShockwaveRadius; offsetX <= GameRules.ShockwaveRadius; offsetX++)
             {
-                for (var dy = -GameRules.ShockwaveRadius; dy <= GameRules.ShockwaveRadius; dy++)
+                for (var offsetY = -GameRules.ShockwaveRadius; offsetY <= GameRules.ShockwaveRadius; offsetY++)
                 {
-                    var target = _grid.GetEntityAt(blast.X + dx, blast.Y + dy);
-                    if (target is { IsAlive: true } && target.PlayerId != blast.PlayerId)
+                    var target = _grid.GetEntityAt(shockwave.X + offsetX, shockwave.Y + offsetY);
+                    if (target is { IsAlive: true } && target.PlayerId != shockwave.PlayerId)
                     {
                         ApplyHit(owner, target, GameRules.ShockwaveDamage, DamageSource.Shockwave);
                     }
@@ -136,29 +136,29 @@ public partial class ArenaObject
                 continue;
             }
 
-            var remaining = pickup.TicksRemaining - 1;
-            if (remaining <= 0)
+            var remainingTicks = pickup.TicksRemaining - 1;
+            if (remainingTicks <= 0)
             {
                 _powerUps.RemoveAt(i);
-                Emit(new PowerUpExpired(tick, pickup.Id, pickup.Type, pickup.X, pickup.Y));
+                Emit(new PowerUpExpired(_tick, pickup.Id, pickup.Type, pickup.X, pickup.Y));
             }
             else
             {
-                _powerUps[i] = pickup with { TicksRemaining = remaining };
+                _powerUps[i] = pickup with { TicksRemaining = remainingTicks };
             }
         }
 
         // Spawn pickup
-        if (tick % GameRules.PowerUpSpawnIntervalTicks == 0
+        if (_tick % GameRules.PowerUpSpawnIntervalTicks == 0
             && _powerUps.Count < GameRules.MaxActivePowerUps)
         {
             var type = RollPowerUpType();
-            if (TryGetRandomFreeCellExcludingPowerUps(out var px, out var py, centralOnly: IsCentralOnly(type)))
+            if (TryGetRandomFreeCellExcludingPowerUps(out var spawnX, out var spawnY, centralOnly: IsCentralOnly(type)))
             {
                 var armingTicks = type == PowerUpType.ShockwaveCore ? GameRules.ShockwaveArmingTicks : 0;
-                var pickup = new PowerUpSnapshot(_nextPowerUpId++, type, px, py, GameRules.PowerUpTtlTicks, armingTicks);
+                var pickup = new PowerUpSnapshot(_nextPowerUpId++, type, spawnX, spawnY, GameRules.PowerUpTtlTicks, armingTicks);
                 _powerUps.Add(pickup);
-                Emit(new PowerUpSpawned(tick, pickup.Id, pickup.Type, px, py, armingTicks));
+                Emit(new PowerUpSpawned(_tick, pickup.Id, pickup.Type, spawnX, spawnY, armingTicks));
             }
         }
     }

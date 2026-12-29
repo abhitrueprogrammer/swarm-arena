@@ -35,14 +35,14 @@ public partial class ArenaObject
                 }
             }
 
-            Emit(new EntityDeathEvent(tick, entity.Id, killerIds.ToArray(), entity.PlayerId, killerPlayerIds.ToArray()));
+            Emit(new EntityDeathEvent(_tick, entity.Id, killerIds.ToArray(), entity.PlayerId, killerPlayerIds.ToArray()));
         }
 
         // Pass 2: remove from grid, remove buffs and mark dead
         foreach (var entity in dyingEntities)
         {
             _grid.Remove(entity);
-            entity.MarkDead(tick);
+            entity.MarkDead(_tick);
             entity.ClearBuff();
 
         }
@@ -59,14 +59,14 @@ public partial class ArenaObject
             && target.PlayerId != attacker.PlayerId
             && source != DamageSource.Reflect;
 
-        var taken = triggersReflectShield ? (rawDamage + 1) / 2 : rawDamage;
-        target.TakeDamage(taken);
-        Emit(new EntityHitEvent(tick, attacker.Id, target.Id, taken, attacker.PlayerId, target.PlayerId, source));
+        var damageTaken = triggersReflectShield ? (rawDamage + 1) / 2 : rawDamage;
+        target.TakeDamage(damageTaken);
+        Emit(new EntityHitEvent(_tick, attacker.Id, target.Id, damageTaken, attacker.PlayerId, target.PlayerId, source));
 
         if (triggersReflectShield && source != DamageSource.Shockwave)
         {
             attacker.TakeDamage(rawDamage);
-            Emit(new EntityHitEvent(tick, target.Id, attacker.Id, rawDamage, target.PlayerId, attacker.PlayerId, DamageSource.Reflect));
+            Emit(new EntityHitEvent(_tick, target.Id, attacker.Id, rawDamage, target.PlayerId, attacker.PlayerId, DamageSource.Reflect));
         }
     }
 
@@ -88,18 +88,18 @@ public partial class ArenaObject
 
     private void ResolveWhirlwind(Entity entity)
     {
-        Emit(new WhirlwindSwung(tick, entity.Id, entity.PlayerId, entity.Position.X, entity.Position.Y));
+        Emit(new WhirlwindSwung(_tick, entity.Id, entity.PlayerId, entity.Position.X, entity.Position.Y));
 
-        for (var dx = -1; dx <= 1; dx++)
+        for (var offsetX = -1; offsetX <= 1; offsetX++)
         {
-            for (var dy = -1; dy <= 1; dy++)
+            for (var offsetY = -1; offsetY <= 1; offsetY++)
             {
-                if (dx == 0 && dy == 0)
+                if (offsetX == 0 && offsetY == 0)
                 {
                     continue;
                 }
 
-                var target = _grid.GetEntityAt(entity.Position.X + dx, entity.Position.Y + dy);
+                var target = _grid.GetEntityAt(entity.Position.X + offsetX, entity.Position.Y + offsetY);
                 if (target is { IsAlive: true } && target.PlayerId != entity.PlayerId)
                 {
                     ApplyHit(entity, target, entity.AttackPower, DamageSource.Whirlwind);
@@ -113,13 +113,13 @@ public partial class ArenaObject
         var (endX, endY) = (entity.Position.X, entity.Position.Y);
         while (true)
         {
-            var (nx, ny) = DirectionExtensions.GetDestinationCoords(endX, endY, direction);
-            if (!_grid.InBounds(nx, ny))
+            var (nextX, nextY) = DirectionExtensions.GetDestinationCoords(endX, endY, direction);
+            if (!_grid.InBounds(nextX, nextY))
             {
                 break;
             }
 
-            (endX, endY) = (nx, ny);
+            (endX, endY) = (nextX, nextY);
         }
 
         if (endX == entity.Position.X && endY == entity.Position.Y)
@@ -127,13 +127,13 @@ public partial class ArenaObject
             return;
         }
 
-        Emit(new PiercingLanceFired(tick, entity.Id, entity.PlayerId, entity.Position.X, entity.Position.Y, endX, endY));
+        Emit(new PiercingLanceFired(_tick, entity.Id, entity.PlayerId, entity.Position.X, entity.Position.Y, endX, endY));
 
-        var (cx, cy) = (entity.Position.X, entity.Position.Y);
-        while (cx != endX || cy != endY)
+        var (currentX, currentY) = (entity.Position.X, entity.Position.Y);
+        while (currentX != endX || currentY != endY)
         {
-            (cx, cy) = DirectionExtensions.GetDestinationCoords(cx, cy, direction);
-            var target = _grid.GetEntityAt(cx, cy);
+            (currentX, currentY) = DirectionExtensions.GetDestinationCoords(currentX, currentY, direction);
+            var target = _grid.GetEntityAt(currentX, currentY);
             if (target is { IsAlive: true } && target.PlayerId != entity.PlayerId)
             {
                 ApplyHit(entity, target, entity.AttackPower, DamageSource.PiercingLance);
@@ -149,7 +149,7 @@ public partial class ArenaObject
         var target = _grid.GetEntityAt(targetX, targetY);
         if (target == null)
         {
-            Emit(new ActionCancelled(tick, entity.Id, nameof(AttackCommand), "No target entity at the specified direction."));
+            Emit(new ActionCancelled(_tick, entity.Id, nameof(AttackCommand), "No target entity at the specified direction."));
             return;
         }
 

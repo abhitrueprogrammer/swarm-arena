@@ -18,18 +18,18 @@ public partial class ArenaObject
     {
         if (!_entities.TryGetValue(command.EntityId, out var entity))
         {
-            Emit(new ActionCancelled(tick, command.EntityId, nameof(MoveCommand), "Entity does not exist."));
+            Emit(new ActionCancelled(_tick, command.EntityId, nameof(MoveCommand), "Entity does not exist."));
             return false;
         }
         if (entity.PlayerId != command.PlayerId)
         {
-            Emit(new ActionCancelled(tick, command.EntityId, nameof(MoveCommand), "Player doesn't own entity"));
+            Emit(new ActionCancelled(_tick, command.EntityId, nameof(MoveCommand), "Player doesn't own entity"));
             return false;
         }
 
         if (!entity.IsAlive)
         {
-            Emit(new ActionCancelled(tick, command.EntityId, nameof(MoveCommand), "Entity is dead."));
+            Emit(new ActionCancelled(_tick, command.EntityId, nameof(MoveCommand), "Entity is dead."));
             return false;
         }
 
@@ -37,13 +37,13 @@ public partial class ArenaObject
             entity.Position.X, entity.Position.Y, command.Direction);
         if (targetX < 0 || targetX >= _grid.Width || targetY < 0 || targetY >= _grid.Height)
         {
-            Emit(new ActionCancelled(tick, entity.Id, nameof(MoveCommand), $"Target position ({targetX}, {targetY}) is out of bounds."));
+            Emit(new ActionCancelled(_tick, entity.Id, nameof(MoveCommand), $"Target position ({targetX}, {targetY}) is out of bounds."));
             return false;
         }
 
         if (_grid.IsFree(targetX, targetY) == false)
         {
-            Emit(new ActionCancelled(tick, entity.Id, nameof(MoveCommand), $"Target position ({targetX}, {targetY}) is already occupied."));
+            Emit(new ActionCancelled(_tick, entity.Id, nameof(MoveCommand), $"Target position ({targetX}, {targetY}) is already occupied."));
             return false;
         }
 
@@ -60,7 +60,7 @@ public partial class ArenaObject
 
                 if (ownedEntityCount >= GameRules.MaxEntitiesPerPlayer)
                 {
-                    Emit(new ActionCancelled(tick, -1, command.GetType().Name, "Player owns maximum number of entities allowed"));
+                    Emit(new ActionCancelled(_tick, -1, command.GetType().Name, "Player owns maximum number of entities allowed"));
                     return;
                 }
 
@@ -72,7 +72,7 @@ public partial class ArenaObject
                 {
                     if (!entityToRemove.CheckPlayerOwnership(disconnectCommand.PlayerId))
                     {
-                        Emit(new ActionCancelled(tick, disconnectCommand.EntityId, command.GetType().Name, "Player doesn't own entity"));
+                        Emit(new ActionCancelled(_tick, disconnectCommand.EntityId, command.GetType().Name, "Player doesn't own entity"));
                         return;
                     }
                     RemoveEntity(entityToRemove);
@@ -96,18 +96,18 @@ public partial class ArenaObject
         // Cancel instead of throwing, so one stale command doesn't abort the whole tick
         if (!_entities.TryGetValue(command.EntityId, out var entity))
         {
-            Emit(new ActionCancelled(tick, command.EntityId, command.GetType().Name, "Entity does not exist."));
+            Emit(new ActionCancelled(_tick, command.EntityId, command.GetType().Name, "Entity does not exist."));
             return;
         }
         if (!entity.CheckPlayerOwnership(command.PlayerId))
         {
-            Emit(new ActionCancelled(tick, command.EntityId, command.GetType().Name, "Player doesn't own entity"));
+            Emit(new ActionCancelled(_tick, command.EntityId, command.GetType().Name, "Player doesn't own entity"));
             return;
         }
 
         if (!entity.IsAlive)
         {
-            Emit(new ActionCancelled(tick, command.EntityId, command.GetType().Name, "Entity is dead."));
+            Emit(new ActionCancelled(_tick, command.EntityId, command.GetType().Name, "Entity is dead."));
             return;
         }
         var (targetX, targetY) = DirectionExtensions.GetDestinationCoords(
@@ -123,7 +123,7 @@ public partial class ArenaObject
                     }
                     catch (ArgumentException ex)
                     {
-                        Emit(new ActionCancelled(tick, entity.Id, nameof(MoveCommand), ex.Message));
+                        Emit(new ActionCancelled(_tick, entity.Id, nameof(MoveCommand), ex.Message));
                     }
                     break;
                 }
@@ -146,29 +146,29 @@ public partial class ArenaObject
 
     private void RespawnEntity(Entity entity)
     {
-        if (!TryGetRandomFreeCellExcludingPowerUps(out var x, out var y))
+        if (!TryGetRandomFreeCellExcludingPowerUps(out var respawnX, out var respawnY))
         {
-            Emit(new ActionCancelled(tick, entity.Id, "Respawn", "No free cells available for respawn."));
+            Emit(new ActionCancelled(_tick, entity.Id, "Respawn", "No free cells available for respawn."));
             return;
         }
 
-        _grid.TryPlace(x, y, entity);
+        _grid.TryPlace(respawnX, respawnY, entity);
         entity.Respawn();
-        Emit(new EntityRespawned(tick, entity.Id, x, y));
+        Emit(new EntityRespawned(_tick, entity.Id, respawnX, respawnY));
     }
 
     private void AddEntity(Entity entity)
     {
-        if (!TryGetRandomFreeCellExcludingPowerUps(out var x, out var y))
+        if (!TryGetRandomFreeCellExcludingPowerUps(out var spawnX, out var spawnY))
         {
-            Emit(new ActionCancelled(tick, entity.Id, "Join", "No free cells available for joining."));
+            Emit(new ActionCancelled(_tick, entity.Id, "Join", "No free cells available for joining."));
             return;
         }
 
-        _grid.TryPlace(x, y, entity);
+        _grid.TryPlace(spawnX, spawnY, entity);
         _entities.Add(entity.Id, entity);
 
-        Emit(new EntityJoined(tick, entity.Id, entity.PlayerId, x, y));
+        Emit(new EntityJoined(_tick, entity.Id, entity.PlayerId, spawnX, spawnY));
     }
 
     private void RemoveEntity(Entity entity)
@@ -179,7 +179,7 @@ public partial class ArenaObject
         {
             _grid.Remove(entity);
         }
-        Emit(new EntityRemoved(tick, entity.Id));
+        Emit(new EntityRemoved(_tick, entity.Id));
     }
 
     private void MoveEntity(Entity entity, int targetX, int targetY)
