@@ -181,6 +181,7 @@
 
             <!--  Center  -->
             <controls:ArenaGridCanvas
+                x:Name="ArenaGridCanvas"
                 Grid.Column="2"
                 Margin="8"
                 LocalPlayerId="{Binding Arena.LocalPlayerId}"

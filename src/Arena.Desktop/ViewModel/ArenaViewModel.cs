@@ -14,7 +14,7 @@ namespace Arena.Desktop.ViewModel
         public event Action<GridSnapshot?, IReadOnlyList<Event>, IReadOnlyDictionary<int, TrackedEntity>>? TickReceived;
         partial void OnSelectedEntityIdChanged(int? value) => RefreshSelectedEntity();
         partial void OnLatestSnapshotChanged(GridSnapshot value) => RefreshSelectedEntity();
-
+        public event Action? EffectsCleared;
         private readonly Dictionary<int, TrackedEntity> _trackedEntities = new();
 
         [ObservableProperty]
@@ -40,9 +40,6 @@ namespace Arena.Desktop.ViewModel
 
         [ObservableProperty]
         bool showHealthBars = true;
-
-        [ObservableProperty]
-        bool showEffects = true;
 
         private readonly TickStateCoalescer _coalescer = new();
         private readonly IArenaConnectionService _arenaService;
@@ -100,6 +97,7 @@ namespace Arena.Desktop.ViewModel
         }
         public void ClearTrackedEntities()
         {
+            EffectsCleared?.Invoke();
             _trackedEntities.Clear();
             SelectedEntity = null;
         }
@@ -133,8 +131,8 @@ namespace Arena.Desktop.ViewModel
                                 _trackedEntities[e.EntityId] = new TrackedEntity(
                                     Id: e.EntityId,
                                     PlayerId: e.PlayerId,
-                                    X: (int)e.X,
-                                    Y: (int)e.Y,
+                                    X: e.X,
+                                    Y: e.Y,
                                     IsAlive: true,
                                     Deaths: 0,
                                     Kills: 0,
@@ -176,8 +174,8 @@ namespace Arena.Desktop.ViewModel
                             {
                                 _trackedEntities[e.EntityId] = entity with
                                 {
-                                    X = (int)e.X,
-                                    Y = (int)e.Y,
+                                    X = e.X,
+                                    Y = e.Y,
                                     IsAlive = true,
                                     Health = GameRules.MaxHealth,
                                     DiedAtTick = null

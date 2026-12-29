@@ -19,8 +19,6 @@ using Arena.Contracts;
 [JsonDerivedType(typeof(PiercingLanceFired), "piercingLanceFired")]
 [JsonDerivedType(typeof(WhirlwindSwung), "whirlwindSwung")]
 [JsonDerivedType(typeof(ShockwaveDetonated), "shockwaveDetonated")]
-[JsonDerivedType(typeof(Kill), "kill")]
-[JsonDerivedType(typeof(Respawn), "respawn")]
 public record Event
 {
     public int Tick { get; init; }
@@ -70,10 +68,10 @@ public record EntityJoined : Event
 {
     public int EntityId { get; init; }
     public int PlayerId { get; init; }
-    public float X { get; init; }
-    public float Y { get; init; }
+    public int X { get; init; }
+    public int Y { get; init; }
 
-    public EntityJoined(int tick, int entityId, int playerId, float x, float y)
+    public EntityJoined(int tick, int entityId, int playerId, int x, int y)
     {
         Tick = tick;
         EntityId = entityId;
@@ -130,19 +128,6 @@ public record PowerUpPicked : Event
         Y = y;
         ReplacedBuff = replacedBuff;
     }
-}
-
-public record Kill : Event
-{
-    public string VictimId { get; init; } = string.Empty;
-    public List<string> KillerIds { get; init; } = new();
-}
-
-public record Respawn : Event
-{
-    public string EntityId { get; init; } = string.Empty;
-    public float X { get; init; }
-    public float Y { get; init; }
 }
 
 public record PowerUpSpawned : Event
@@ -257,10 +242,10 @@ public record ShockwaveDetonated : Event
 public record EntityRespawned : Event
 {
     public int EntityId { get; init; }
-    public float X { get; init; }
-    public float Y { get; init; }
+    public int X { get; init; }
+    public int Y { get; init; }
 
-    public EntityRespawned(int tick, int entityId, float x, float y)
+    public EntityRespawned(int tick, int entityId, int x, int y)
     {
         Tick = tick;
         EntityId = entityId;

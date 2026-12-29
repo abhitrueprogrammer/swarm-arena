@@ -832,7 +832,7 @@ public sealed class EntityRosterViewModelTests
         var joinedSnapshot = MakeTickSnapshot(
             100,
             MakeDetailedSnapshotEntity(id: 42, x: 3, y: 4, health: 100, attackPower: 15, kills: 0, deaths: 0));
-        connection.PublishTick(joinedSnapshot, [new EntityJoined(100, 42, LocalPlayerId, 3f, 4f)]);
+        connection.PublishTick(joinedSnapshot, [new EntityJoined(100, 42, LocalPlayerId, 3, 4)]);
         arena.DrainPendingTicks();
 
         Assert.Equal(0, roster._pendingSpawns);
@@ -879,7 +879,7 @@ public sealed class EntityRosterViewModelTests
         var respawnSnapshot = MakeTickSnapshot(
             180,
             MakeDetailedSnapshotEntity(id: 42, x: 9, y: 11, health: 100, attackPower: 15, kills: 1, deaths: 1));
-        connection.PublishTick(respawnSnapshot, [new EntityRespawned(180, 42, 9f, 11f)]);
+        connection.PublishTick(respawnSnapshot, [new EntityRespawned(180, 42, 9, 11)]);
         arena.DrainPendingTicks();
         await connection.WaitForCommandCountAsync(commandsBeforeRespawn + 1);
 
@@ -936,7 +936,7 @@ public sealed class EntityRosterViewModelTests
         var entity10Tick = MakeDetailedSnapshotEntity(10, 2, 3, health: 80, kills: 5, deaths: 2);
         connection.PublishTick(
             MakeTickSnapshot(10, entity10Tick),
-            [new EntityJoined(10, 10, LocalPlayerId, 2f, 3f)]);
+            [new EntityJoined(10, 10, LocalPlayerId, 2, 3)]);
         arena.DrainPendingTicks();
         connection.PublishTick(MakeTickSnapshot(11, entity10Tick), []);
         arena.DrainPendingTicks();
@@ -1018,7 +1018,7 @@ public sealed class EntityRosterViewModelTests
                 10,
                 MakeDetailedSnapshotEntity(id: 50, x: 1, y: 2, playerId: 2, health: 100),
                 MakeDetailedSnapshotEntity(id: 60, x: 7, y: 8, playerId: LocalPlayerId, health: 90, kills: 3, deaths: 1)),
-            [new EntityJoined(10, 50, playerId: 2, 1f, 2f)]);
+            [new EntityJoined(10, 50, playerId: 2, 1, 2)]);
         arena.DrainPendingTicks();
 
         var owned = Assert.Single(roster.OwnedEntities);
@@ -1061,7 +1061,7 @@ public sealed class EntityRosterViewModelTests
 
         connection.PublishTick(
             MakeTickSnapshot(11, [.. snapshots, MakeDetailedSnapshotEntity(id: 99, x: 0, y: 0)]),
-            [new EntityJoined(11, 99, LocalPlayerId, 0f, 0f)]);
+            [new EntityJoined(11, 99, LocalPlayerId, 0, 0)]);
         arena.DrainPendingTicks();
 
         Assert.Equal(EntityRosterViewModel.MaxOwnedEntities, roster.OwnedCount);
@@ -1079,7 +1079,7 @@ public sealed class EntityRosterViewModelTests
         // Entity 10 joins, then dies before reconnect.
         connection.PublishTick(
             MakeTickSnapshot(10, MakeDetailedSnapshotEntity(id: 10, x: 2, y: 2, health: 100)),
-            [new EntityJoined(10, 10, LocalPlayerId, 2f, 2f)]);
+            [new EntityJoined(10, 10, LocalPlayerId, 2, 2)]);
         arena.DrainPendingTicks();
 
         connection.PublishTick(
@@ -1170,7 +1170,7 @@ public sealed class EntityRosterViewModelTests
         Assert.Equal(1, roster._pendingSpawns);
 
         var snapshot = MakeTickSnapshot(10, MakeDetailedSnapshotEntity(id: 42, x: 3, y: 3));
-        connection.PublishTick(snapshot, [new EntityJoined(10, 42, LocalPlayerId, 3f, 3f)]);
+        connection.PublishTick(snapshot, [new EntityJoined(10, 42, LocalPlayerId, 3, 3)]);
         arena.DrainPendingTicks();
 
         // Add another pending spawn so ClearForLogout must reset a non-zero counter.

@@ -31,6 +31,14 @@ public partial class MainWindow : Window //can't use primary constructor
         InitializeComponent();
         Loaded += MainWindow_Loaded;
         _viewModel.LoginRequested += (s, e) => ShowLoginDialog(closeOnCancel: false);
+        _viewModel.Arena.TickReceived += (_, events, _) =>
+        {
+            if (events.Count > 0)
+                ArenaGridCanvas.AddEffects(events);
+
+        };
+        _viewModel.Arena.EffectsCleared += ArenaGridCanvas.ClearEffects;
+
     }
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {

@@ -59,7 +59,7 @@ public sealed class ArenaViewModelTests
 
         connection.PublishTick(
             MakeTickSnapshot(10),
-            [new EntityJoined(10, entityId: 7, playerId: 2, x: 4f, y: 5f)]);
+            [new EntityJoined(10, entityId: 7, playerId: 2, x: 4, y: 5)]);
         vm.DrainPendingTicks();
 
         Assert.NotNull(lastTracked);
@@ -74,7 +74,7 @@ public sealed class ArenaViewModelTests
 
         connection.PublishTick(
             MakeTickSnapshot(12),
-            [new EntityJoined(12, entityId: 7, playerId: 2, x: 1f, y: 1f)]);
+            [new EntityJoined(12, entityId: 7, playerId: 2, x: 1, y: 1)]);
         vm.DrainPendingTicks();
 
         var existing = lastTracked![7];
@@ -190,7 +190,7 @@ public sealed class ArenaViewModelTests
         // Respawn event without entity in snapshot yet.
         connection.PublishTick(
             MakeTickSnapshot(80),
-            [new EntityRespawned(80, entityId: 42, x: 11f, y: 12f)]);
+            [new EntityRespawned(80, entityId: 42, x: 11, y: 12)]);
         vm.DrainPendingTicks();
 
         var respawned = lastTracked![42];

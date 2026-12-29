@@ -61,6 +61,7 @@ namespace Arena.Desktop.Controls
         {
             SizeChanged += (_, _) => InvalidateVisual();
             _hoverTip.PlacementTarget = this;
+            InitializeEffects();
 
         }
         protected override void OnRender(DrawingContext dc)
@@ -151,13 +152,15 @@ namespace Arena.Desktop.Controls
                     DrawPowerUp(dc, TileRect(powerup.X, powerup.Y), powerup);
                 }
             }
-
+            DrawEffects(dc, DateTime.UtcNow);
         }
         private Rect TileRect(int col, int row, double inset = 0) => new(
             _layout.Left + col * _layout.Tile + inset,
             _layout.Top + row * _layout.Tile + inset,
             _layout.Tile - 2 * inset,
             _layout.Tile - 2 * inset);
+
+        private static Point RectCenter(Rect r) => new(r.X + r.Width / 2, r.Y + r.Height / 2);
 
         private bool TryGetTile(Point p, out int col, out int row)
         {

@@ -48,66 +48,61 @@ namespace Arena.Desktop.Controls
 
         private static void DrawCross(DrawingContext dc, Brush brush, Rect tileRect)
         {
-            double centerX = tileRect.X + tileRect.Width / 2;
-            double centerY = tileRect.Y + tileRect.Height / 2;
+            var center = RectCenter(tileRect);
             double halfSize = tileRect.Width * IconHalfSizeRatio;
             double armThickness = Math.Max(2, tileRect.Width * 0.18);
 
-            dc.DrawRectangle(brush, null, new Rect(centerX - armThickness / 2, centerY - halfSize, armThickness, halfSize * 2));
-            dc.DrawRectangle(brush, null, new Rect(centerX - halfSize, centerY - armThickness / 2, halfSize * 2, armThickness));
+            dc.DrawRectangle(brush, null, new Rect(center.X - armThickness / 2, center.Y - halfSize, armThickness, halfSize * 2));
+            dc.DrawRectangle(brush, null, new Rect(center.X - halfSize, center.Y - armThickness / 2, halfSize * 2, armThickness));
         }
 
         private static void DrawDiamond(DrawingContext dc, Brush? brush, Pen? pen, Rect tileRect)
         {
-            double centerX = tileRect.X + tileRect.Width / 2;
-            double centerY = tileRect.Y + tileRect.Height / 2;
+            var center = RectCenter(tileRect);
             double halfSize = tileRect.Width * IconHalfSizeRatio;
 
             var diamond = BuildPolygon(
                 isFilled: brush is not null,
                 isClosed: true,
-                new Point(centerX, centerY - halfSize), // top
-                new Point(centerX + halfSize, centerY), // right
-                new Point(centerX, centerY + halfSize), // bottom
-                new Point(centerX - halfSize, centerY)); // left
+                new Point(center.X, center.Y - halfSize), // top
+                new Point(center.X + halfSize, center.Y), // right
+                new Point(center.X, center.Y + halfSize), // bottom
+                new Point(center.X - halfSize, center.Y)); // left
 
             dc.DrawGeometry(brush, pen, diamond);
         }
 
         private static void DrawX(DrawingContext dc, Pen pen, Rect tileRect, double scale = 1.0)
         {
-            double centerX = tileRect.X + tileRect.Width / 2;
-            double centerY = tileRect.Y + tileRect.Height / 2;
+            var center = RectCenter(tileRect);
             double halfSize = tileRect.Width * IconHalfSizeRatio * scale;
 
-            dc.DrawLine(pen, new Point(centerX - halfSize, centerY - halfSize), new Point(centerX + halfSize, centerY + halfSize));
-            dc.DrawLine(pen, new Point(centerX + halfSize, centerY - halfSize), new Point(centerX - halfSize, centerY + halfSize));
+            dc.DrawLine(pen, new Point(center.X - halfSize, center.Y - halfSize), new Point(center.X + halfSize, center.Y + halfSize));
+            dc.DrawLine(pen, new Point(center.X + halfSize, center.Y - halfSize), new Point(center.X - halfSize, center.Y + halfSize));
         }
 
         private static void DrawSpear(DrawingContext dc, Pen pen, Rect tileRect)
         {
-            double centerX = tileRect.X + tileRect.Width / 2;
-            double centerY = tileRect.Y + tileRect.Height / 2;
+            var center = RectCenter(tileRect);
             double halfSize = tileRect.Width * IconHalfSizeRatio;
 
             // Vertical shaft
-            dc.DrawLine(pen, new Point(centerX, centerY - halfSize * 0.9), new Point(centerX, centerY + halfSize));
+            dc.DrawLine(pen, new Point(center.X, center.Y - halfSize * 0.9), new Point(center.X, center.Y + halfSize));
 
             // Pointed spearhead (open chevron)
             var spearHead = BuildPolygon(
                 isFilled: false,
                 isClosed: false,
-                new Point(centerX - halfSize * 0.75, centerY - halfSize * 0.15),
-                new Point(centerX, centerY - halfSize),
-                new Point(centerX + halfSize * 0.75, centerY - halfSize * 0.15));
+                new Point(center.X - halfSize * 0.75, center.Y - halfSize * 0.15),
+                new Point(center.X, center.Y - halfSize),
+                new Point(center.X + halfSize * 0.75, center.Y - halfSize * 0.15));
 
             dc.DrawGeometry(null, pen, spearHead);
         }
 
         private static void DrawHexagon(DrawingContext dc, Brush? brush, Pen? pen, Rect tileRect)
         {
-            double centerX = tileRect.X + tileRect.Width / 2;
-            double centerY = tileRect.Y + tileRect.Height / 2;
+            var center = RectCenter(tileRect);
             double halfSize = tileRect.Width * IconHalfSizeRatio;
 
             var points = new Point[6];
@@ -115,8 +110,8 @@ namespace Arena.Desktop.Controls
             {
                 double angle = Math.PI / 3 * i - Math.PI / 2; // 60° steps, starting at top (12 o'clock)
                 points[i] = new Point(
-                    centerX + Math.Cos(angle) * halfSize,
-                    centerY + Math.Sin(angle) * halfSize);
+                    center.X + Math.Cos(angle) * halfSize,
+                    center.Y + Math.Sin(angle) * halfSize);
             }
 
             var hexagon = BuildPolygon(isFilled: brush is not null, isClosed: true, points);
@@ -126,9 +121,7 @@ namespace Arena.Desktop.Controls
         private static void DrawShockwave(
             DrawingContext dc, Brush brush, Pen pen, Rect tileRect, int armingTicksRemaining)
         {
-            double centerX = tileRect.X + tileRect.Width / 2;
-            double centerY = tileRect.Y + tileRect.Height / 2;
-            var center = new Point(centerX, centerY);
+            var center = RectCenter(tileRect);
 
             double armingRatio = armingTicksRemaining / (double)GameRules.ShockwaveArmingTicks;
             double pulse = armingRatio > 0 ? 0.5 + 0.5 * Math.Sin((1 - armingRatio) * Math.PI * 6) : 0;
@@ -153,7 +146,7 @@ namespace Arena.Desktop.Controls
             double radius = Math.Min(tileRect.Width, tileRect.Height) / 2 - pen.Thickness / 2;
             if (radius <= 0) return;
 
-            var center = new Point(tileRect.X + tileRect.Width / 2, tileRect.Y + tileRect.Height / 2);
+            var center = RectCenter(tileRect);
 
             // Full circle edge case: ArcTo draws nothing when start == end
             if (fraction >= 0.999)

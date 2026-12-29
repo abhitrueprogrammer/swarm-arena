@@ -35,6 +35,17 @@ namespace Arena.Desktop.Controls
         private static readonly Pen _ownerPen = MakePen(Color.FromRgb(0xF8, 0xFA, 0xFC), 2.0);     // #F8FAFC off-white, 2 thick
         private static readonly Pen _selectionPen = MakePen(Color.FromRgb(0xFF, 0xFF, 0x00), 3.0); // #FFFF00 bright yellow, 3 thick
 
+        // Transient visual effect brushes & pens
+        private static readonly Brush _fxHitFillBrush = MakeBrush(Color.FromArgb(0x73, 0xEF, 0x44, 0x44));   // ~45% alpha red
+        private static readonly Brush _fxSweepFillBrush = MakeBrush(Color.FromArgb(0x33, 0xF9, 0x73, 0x16)); // ~20% alpha amber
+        private static readonly Brush _fxBlastFillBrush = MakeBrush(Color.FromArgb(0x33, 0xEF, 0x44, 0x44)); // ~20% alpha red
+        private static readonly Pen _fxStrikePen = MakePen(_healthLowBrush, 2.0);                            // reused for StrikeLine and DeathBurst
+        private static readonly Pen _fxJoinPen = MakePen(_healthHighBrush, 2.0);
+        private static readonly Pen _fxLanceGlowPen = MakePen(Color.FromArgb(0x66, 0xA8, 0x55, 0xF7), 8.0);  // ~40% alpha violet
+        private static readonly Pen _fxLanceCorePen = MakePen(Color.FromRgb(0xE9, 0xD5, 0xFF), 2.5);         // #E9D5FF pale violet
+        private static readonly Pen _fxBlastPen = MakePen(_shockwaveBrush, 2.5);
+        private static readonly Pen _fxReflectPen = MakePen(ReflectShieldBrush, 2.5);
+
         // Board background & grid
         private protected readonly SolidColorBrush _backgroundBrush = MakeBrush(Color.FromRgb(0x1E, 0x1E, 0x1E)); // #1E1E1E dark charcoal gray
         private protected readonly Pen _gridPen = MakePen(Color.FromRgb(0x66, 0x66, 0x66), 1.0);                  // #666666 medium gray, 1 thick
