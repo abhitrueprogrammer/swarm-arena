@@ -82,7 +82,7 @@ namespace Arena.Desktop.ViewModel
                 }
                 catch (Exception ex)
                 {
-                    ErrorMessage = $"Error registering user: {ex.Message}";
+                    ErrorMessage = ex.Message;
                     IsBusy = false;
                     return;
                 }
@@ -96,7 +96,7 @@ namespace Arena.Desktop.ViewModel
             }
             catch (Exception ex)
             {
-                ErrorMessage = $"Error logging in: {ex.Message}";
+                ErrorMessage = ex.Message;
                 return;
             }
             finally

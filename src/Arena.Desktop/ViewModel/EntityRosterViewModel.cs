@@ -52,7 +52,7 @@ namespace Arena.Desktop.ViewModel
             StrategyRegistry strategyRegistry,
             BotRunnerService botRunnerService)
         {
-            
+
             ArgumentNullException.ThrowIfNull(arenaViewModel);
             ArgumentNullException.ThrowIfNull(arenaConnectionService);
             ArgumentNullException.ThrowIfNull(strategyRegistry);
@@ -140,11 +140,11 @@ namespace Arena.Desktop.ViewModel
             if (FindOwnedEntity(id) is { } existing) return existing;
 
             if (OwnedEntities.Count >= MaxOwnedEntities) return null;
-
+            var strategyId = SelectedBulkStrategy?.Id ?? DefaultStrategyId;
             var added = new OwnedEntityState
             {
                 EntityId = id,
-                StrategyId = DefaultStrategyId,
+                StrategyId = strategyId,
                 ControlMode = EntityControlMode.Bot,
                 IsAlive = true
             };
