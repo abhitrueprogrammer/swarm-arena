@@ -190,7 +190,7 @@ public partial class ArenaGridCanvas
         InvalidateVisual();
     }
 
-    private double ComputeProgress(TransientVisualEffect fx, DateTime nowUtc)
+    internal static double ComputeProgress(TransientVisualEffect fx, DateTime nowUtc)
     {
         var elapsedMs = (nowUtc - fx.CreatedUtc).TotalMilliseconds;
         return Math.Clamp(elapsedMs / fx.DurationMs, 0.0, 1.0);
@@ -306,7 +306,7 @@ public partial class ArenaGridCanvas
     private void DrawDeathBurst(DrawingContext dc, int col, int row, double progress)
     {
         var rect = TileRect(col, row);
-        double r = (0.2 + 0.9 * progress) * _layout.Tile;
+        double r = (0.2 + 0.9 * progress) * _layout.Tile; // starting r+endingr*progress
         dc.DrawEllipse(null, _fxStrikePen, RectCenter(rect), r, r);
         DrawX(dc, _fxStrikePen, rect);
     }
