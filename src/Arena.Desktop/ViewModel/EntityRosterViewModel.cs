@@ -149,7 +149,7 @@ namespace Arena.Desktop.ViewModel
                 IsAlive = true
             };
             OwnedEntities.Add(added);
-            _botRunnerService.SetStrategy(id, DefaultStrategyId);
+            _botRunnerService.SetStrategy(id, strategyId);
             return added;
         }
         private void RemoveUntrackedOwnedEntities(

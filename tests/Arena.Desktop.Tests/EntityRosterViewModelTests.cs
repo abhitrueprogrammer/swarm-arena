@@ -858,7 +858,7 @@ public sealed class EntityRosterViewModelTests
 
         // 2. EntityDeathEvent at tick 120; victim is absent from GridSnapshot (server behavior).
         var deathSnapshot = MakeTickSnapshot(120);
-        connection.PublishTick(deathSnapshot, [new EntityDeathEvent(120, 42, [99], LocalPlayerId, [2])]);
+        connection.PublishTick(deathSnapshot, [new EntityDeathEvent(120, 42, [99], LocalPlayerId, [2], victimX: 3, victimY: 4)]);
         arena.DrainPendingTicks();
 
         Assert.False(entity.IsAlive);
@@ -946,7 +946,7 @@ public sealed class EntityRosterViewModelTests
 
         connection.PublishTick(
             MakeTickSnapshot(20),
-            [new EntityDeathEvent(20, 10, [99], LocalPlayerId, [2])]);
+            [new EntityDeathEvent(20, 10, [99], LocalPlayerId, [2], victimX: 2, victimY: 3)]);
         arena.DrainPendingTicks();
 
         var entity = Assert.Single(roster.OwnedEntities);
@@ -1084,7 +1084,7 @@ public sealed class EntityRosterViewModelTests
 
         connection.PublishTick(
             MakeTickSnapshot(20),
-            [new EntityDeathEvent(20, 10, [99], LocalPlayerId, [2])]);
+            [new EntityDeathEvent(20, 10, [99], LocalPlayerId, [2], victimX: 2, victimY: 2)]);
         arena.DrainPendingTicks();
 
         var existing = Assert.Single(roster.OwnedEntities);

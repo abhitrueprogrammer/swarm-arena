@@ -32,17 +32,27 @@ public record EntityDeathEvent : Event
     public int[]? KillerIds { get; init; }
     public int VictimPlayerId { get; init; }
     public int[]? KillerPlayerIds { get; init; }
+    public int VictimX { get; init; }
+    public int VictimY { get; init; }
 
-    public EntityDeathEvent(int tick, int victimId, int[]? killerIds, int victimPlayerId, int[]? killerPlayerIds)
+    public EntityDeathEvent(
+        int tick,
+        int victimId,
+        int[]? killerIds,
+        int victimPlayerId,
+        int[]? killerPlayerIds,
+        int victimX,
+        int victimY )
     {
         Tick = tick;
         VictimId = victimId;
         KillerIds = killerIds;
         VictimPlayerId = victimPlayerId;
         KillerPlayerIds = killerPlayerIds;
+        VictimX = victimX;
+        VictimY = victimY;
     }
 }
-
 public record MatchStarted : Event
 {
     public int MatchId { get; init; }
@@ -58,8 +68,8 @@ public record MatchStarted : Event
 
 public record EntityJoined : Event
 {
-    public int EntityId { get; init; } 
-    public int PlayerId { get; init; } 
+    public int EntityId { get; init; }
+    public int PlayerId { get; init; }
     public float X { get; init; }
     public float Y { get; init; }
 
@@ -259,7 +269,7 @@ public record EntityRespawned : Event
     }
 }
 
-public record MatchEnded: Event
+public record MatchEnded : Event
 {
     public int WinnerId { get; init; }
     public int MatchId { get; init; }
@@ -281,8 +291,11 @@ public record EntityHitEvent : Event
     public int VictimPlayerId { get; init; }
     public int Damage { get; init; }
     public DamageSource Source { get; init; }
-
-    public EntityHitEvent(int tick, int attackerId, int victimId, int damage, int attackerPlayerId, int victimPlayerId, DamageSource source = DamageSource.Melee)
+    public int VictimX { get; init; }
+    public int VictimY { get; init; }
+    public int AttackerX { get; init; }
+    public int AttackerY { get; init; }
+    public EntityHitEvent(int tick, int attackerId, int victimId, int damage, int attackerPlayerId, int victimPlayerId, DamageSource source = DamageSource.Melee, int victimX = 0, int victimY = 0, int attackerX = 0, int attackerY = 0)
     {
         Tick = tick;
         AttackerId = attackerId;
@@ -291,6 +304,10 @@ public record EntityHitEvent : Event
         AttackerPlayerId = attackerPlayerId;
         VictimPlayerId = victimPlayerId;
         Source = source;
+        VictimX = victimX;
+        VictimY = victimY;
+        AttackerX = attackerX;
+        AttackerY = attackerY;
     }
 }
 

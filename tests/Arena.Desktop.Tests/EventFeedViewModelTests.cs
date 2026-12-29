@@ -57,7 +57,7 @@ public sealed class EventFeedViewModelTests
                 new EntityJoined(10, 5, LocalPlayerId, 1, 2),
                 new EntityHitEvent(10, 5, 6, 10, LocalPlayerId, 2),
                 new ActionCancelled(10, 5, "MoveCommand", "Target position (1, 3) is already occupied."),
-                new EntityDeathEvent(10, 6, [5], 2, [LocalPlayerId]),
+                new EntityDeathEvent(10, 6, [5], 2, [LocalPlayerId], 0, 0),
                 new EntityRespawned(10, 6, 4, 4),
                 new EntityRemoved(10, 6),
                 new MatchEnded(10, LocalPlayerId, 1)
@@ -89,7 +89,7 @@ public sealed class EventFeedViewModelTests
             [
                 new MatchStarted(1, 1),
                 new EntityHitEvent(12, 5, 6, 10, LocalPlayerId, 2),
-                new EntityDeathEvent(12, 6, [5], 2, [LocalPlayerId]),
+                new EntityDeathEvent(12, 6, [5], 2, [LocalPlayerId], 0, 0),
                 new EntityJoined(12, 7, 2, 0, 0),
                 new MatchEnded(12, LocalPlayerId, 1)
             ]);
@@ -113,7 +113,7 @@ public sealed class EventFeedViewModelTests
             20,
             [
                 new ActionCancelled(20, 5, "MoveCommand", "Movement contested by another entity."),
-                new EntityDeathEvent(20, 6, [5], 2, [LocalPlayerId])
+                new EntityDeathEvent(20, 6, [5], 2, [LocalPlayerId], 0, 0)
             ],
             owned);
         arena.DrainPendingTicks();

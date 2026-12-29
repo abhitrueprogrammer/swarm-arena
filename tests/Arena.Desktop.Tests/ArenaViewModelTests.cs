@@ -102,7 +102,7 @@ public sealed class ArenaViewModelTests
 
         connection.PublishTick(
             MakeTickSnapshot(20),
-            [new EntityDeathEvent(20, victimId: 42, killerIds: [99], victimPlayerId: 1, killerPlayerIds: [2])]);
+            [new EntityDeathEvent(20, victimId: 42, killerIds: [99], victimPlayerId: 1, killerPlayerIds: [2], victimX: 6, victimY: 7)]);
         vm.DrainPendingTicks();
 
         Assert.NotNull(lastTracked);
@@ -129,7 +129,7 @@ public sealed class ArenaViewModelTests
 
         connection.PublishTick(
             MakeTickSnapshot(10),
-            [new EntityDeathEvent(10, victimId: 999, killerIds: [1], victimPlayerId: 2, killerPlayerIds: [1])]);
+            [new EntityDeathEvent(10, victimId: 999, killerIds: [1], victimPlayerId: 2, killerPlayerIds: [1], victimX: 0, victimY: 0)]);
         vm.DrainPendingTicks();
 
         Assert.NotNull(lastTracked);
@@ -149,7 +149,7 @@ public sealed class ArenaViewModelTests
 
         connection.PublishTick(
             MakeTickSnapshot(25),
-            [new EntityDeathEvent(25, victimId: 42, killerIds: [7], victimPlayerId: 1, killerPlayerIds: [2])]);
+            [new EntityDeathEvent(25, victimId: 42, killerIds: [7], victimPlayerId: 1, killerPlayerIds: [2], victimX: 5, victimY: 9)]);
         vm.DrainPendingTicks();
 
         Assert.Null(vm.SelectedEntity);
@@ -184,7 +184,7 @@ public sealed class ArenaViewModelTests
 
         connection.PublishTick(
             MakeTickSnapshot(20),
-            [new EntityDeathEvent(20, victimId: 42, killerIds: [7], victimPlayerId: 1, killerPlayerIds: [2])]);
+            [new EntityDeathEvent(20, victimId: 42, killerIds: [7], victimPlayerId: 1, killerPlayerIds: [2], victimX: 3, victimY: 4)]);
         vm.DrainPendingTicks();
 
         // Respawn event without entity in snapshot yet.
@@ -230,7 +230,7 @@ public sealed class ArenaViewModelTests
         // Both EntityDeathEvent and living snapshot in the same coalesced batch.
         connection.PublishTick(
             MakeTickSnapshot(80, MakeEntity(42, playerId: 1, x: 9, y: 9, health: 100, kills: 1, deaths: 1)),
-            [new EntityDeathEvent(20, victimId: 42, killerIds: [7], victimPlayerId: 1, killerPlayerIds: [2])]);
+            [new EntityDeathEvent(20, victimId: 42, killerIds: [7], victimPlayerId: 1, killerPlayerIds: [2], victimX: 1, victimY: 1)]);
         vm.DrainPendingTicks();
 
         var entity = lastTracked![42];
@@ -294,7 +294,7 @@ public sealed class ArenaViewModelTests
 
         connection.PublishTick(
             MakeTickSnapshot(20),
-            [new EntityDeathEvent(20, victimId: 10, killerIds: [2], victimPlayerId: 1, killerPlayerIds: [2])]);
+            [new EntityDeathEvent(20, victimId: 10, killerIds: [2], victimPlayerId: 1, killerPlayerIds: [2], victimX: 4, victimY: 5)]);
         vm.DrainPendingTicks();
 
         connection.PublishTick(

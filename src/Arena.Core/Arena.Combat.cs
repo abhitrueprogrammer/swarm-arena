@@ -35,7 +35,7 @@ public partial class ArenaObject
                 }
             }
 
-            Emit(new EntityDeathEvent(_tick, entity.Id, killerIds.ToArray(), entity.PlayerId, killerPlayerIds.ToArray()));
+            Emit(new EntityDeathEvent(_tick, entity.Id, killerIds.ToArray(), entity.PlayerId, killerPlayerIds.ToArray(), entity.Position.X, entity.Position.Y));
         }
 
         // Pass 2: remove from grid, remove buffs and mark dead
@@ -61,12 +61,12 @@ public partial class ArenaObject
 
         var damageTaken = triggersReflectShield ? (rawDamage + 1) / 2 : rawDamage;
         target.TakeDamage(damageTaken);
-        Emit(new EntityHitEvent(_tick, attacker.Id, target.Id, damageTaken, attacker.PlayerId, target.PlayerId, source));
+        Emit(new EntityHitEvent(_tick, attacker.Id, target.Id, damageTaken, attacker.PlayerId, target.PlayerId, source, target.Position.X, target.Position.Y, attacker.Position.X, attacker.Position.Y));
 
         if (triggersReflectShield && source != DamageSource.Shockwave)
         {
             attacker.TakeDamage(rawDamage);
-            Emit(new EntityHitEvent(_tick, target.Id, attacker.Id, rawDamage, target.PlayerId, attacker.PlayerId, DamageSource.Reflect));
+            Emit(new EntityHitEvent(_tick, target.Id, attacker.Id, rawDamage, target.PlayerId, attacker.PlayerId, DamageSource.Reflect, attacker.Position.X, attacker.Position.Y, target.Position.X, target.Position.Y));
         }
     }
 

@@ -74,7 +74,7 @@ public sealed class LeaderboardViewModelTests
 
         connection.PublishTick(
             MakeTickSnapshot(20),
-            [new EntityDeathEvent(20, victimId: 10, killerIds: [99], victimPlayerId: 1, killerPlayerIds: [2])]);
+            [new EntityDeathEvent(20, victimId: 10, killerIds: [99], victimPlayerId: 1, killerPlayerIds: [2], victimX: 0, victimY: 0)]);
         arena.DrainPendingTicks();
 
         var row = Assert.Single(leaderboard.Standings);

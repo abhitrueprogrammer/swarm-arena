@@ -16,12 +16,23 @@ namespace Arena.Desktop.Controls
 
         private static void OnSnapshotChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
-            if (d is ArenaGridCanvas canvas)
-            {
-                canvas.UpdateHoverTooltip();
-            }
-        }
+            if (d is not ArenaGridCanvas canvas) return;
 
+            var oldSnapshot = e.OldValue as GridSnapshot;
+            var newSnapshot = e.NewValue as GridSnapshot;
+
+            if (oldSnapshot is not null && (
+                newSnapshot is null
+                || newSnapshot.MatchId != oldSnapshot.MatchId
+                || newSnapshot.Tick < oldSnapshot.Tick))
+            {
+                canvas._hoverTip.IsOpen = false;
+                canvas._hoverTile = (-1, -1);
+                return;
+            }
+
+            canvas.UpdateHoverTooltip();
+        }
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
