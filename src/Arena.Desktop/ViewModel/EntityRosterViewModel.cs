@@ -124,6 +124,7 @@ namespace Arena.Desktop.ViewModel
                     owned.Health = entity.Health;
                     owned.Kills = entity.Kills;
                     owned.Deaths = entity.Deaths;
+                    owned.Buff = entity.Buff;
                     owned.X = entity.X;
                     owned.Y = entity.Y;
                     owned.AttackPower = entity.AttackPower;

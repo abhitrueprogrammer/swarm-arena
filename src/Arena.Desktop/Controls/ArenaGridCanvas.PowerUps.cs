@@ -142,6 +142,48 @@ namespace Arena.Desktop.Controls
             dc.DrawEllipse(brush, null, center, dotRadius, dotRadius);
         }
 
+        private static void DrawBuffRing(DrawingContext dc, Rect tileRect, ActiveBuff buff)
+        {
+            var pen = RingPenForBuff(buff.Type);
+            if (pen is null) return;
+
+            double fraction = buff.TicksRemaining / (double)GameRules.TimedBuffDurationTicks;
+            if (fraction <= 0) return;
+
+            double radius = Math.Min(tileRect.Width, tileRect.Height) / 2 - pen.Thickness / 2;
+            if (radius <= 0) return;
+
+            var center = new Point(tileRect.X + tileRect.Width / 2, tileRect.Y + tileRect.Height / 2);
+
+            // Full circle edge case: ArcTo draws nothing when start == end
+            if (fraction >= 0.999)
+            {
+                dc.DrawEllipse(null, pen, center, radius, radius);
+                return;
+            }
+
+            double startAngle = -Math.PI / 2;                // 12 o'clock
+            double endAngle = startAngle + fraction * Math.PI * 2;
+            var start = new Point(center.X + Math.Cos(startAngle) * radius, center.Y + Math.Sin(startAngle) * radius);
+            var end = new Point(center.X + Math.Cos(endAngle) * radius, center.Y + Math.Sin(endAngle) * radius);
+
+            var geometry = new StreamGeometry();
+            using (var context = geometry.Open())
+            {
+                context.BeginFigure(start, isFilled: false, isClosed: false);
+                context.ArcTo(
+                    end,
+                    new Size(radius, radius),
+                    rotationAngle: 0,
+                    isLargeArc: fraction > 0.5,
+                    sweepDirection: SweepDirection.Clockwise,
+                    isStroked: true,
+                    isSmoothJoin: false);
+            }
+            geometry.Freeze();
+            dc.DrawGeometry(null, pen, geometry);
+        }
+
         private static StreamGeometry BuildPolygon(bool isFilled, bool isClosed, params Point[] points)
         {
             var geometry = new StreamGeometry();

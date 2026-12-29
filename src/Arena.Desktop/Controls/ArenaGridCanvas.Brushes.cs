@@ -1,7 +1,10 @@
 using System.Windows.Media;
+using Arena.Contracts;
 
 namespace Arena.Desktop.Controls
 {
+
+    //public static fields are used by others too
     public partial class ArenaGridCanvas
     {
         // Health & UI brushes
@@ -12,17 +15,20 @@ namespace Arena.Desktop.Controls
 
         // Power-up brushes
         private static readonly Brush _repairKitBrush = _healthHighBrush;                                   // #22C55E green
-        private static readonly Brush _whirlwindBrush = MakeBrush(Color.FromRgb(0xF9, 0x73, 0x16));         // #F97316 amber
-        private static readonly Brush _piercingLanceBrush = MakeBrush(Color.FromRgb(0xA8, 0x55, 0xF7));     // #A855F7 violet
-        private static readonly Brush _reflectShieldBrush = MakeBrush(Color.FromRgb(0x06, 0xB6, 0xD4));     // #06B6D4 cyan
+        public static readonly Brush WhirlwindBrush = MakeBrush(Color.FromRgb(0xF9, 0x73, 0x16));         // #F97316 amber
+        public static readonly Brush PiercingLanceBrush = MakeBrush(Color.FromRgb(0xA8, 0x55, 0xF7));     // #A855F7 violet
+        public static readonly Brush ReflectShieldBrush = MakeBrush(Color.FromRgb(0x06, 0xB6, 0xD4));     // #06B6D4 cyan
         private static readonly Brush _shockwaveBrush = _healthLowBrush;                                    // #EF4444 red
         private static readonly Brush _shockwaveDangerFillBrush = MakeBrush(Color.FromArgb(0x1A, 0xEF, 0x44, 0x44)); // ~10% alpha red
         private static readonly Brush _shockwaveArmedDangerFillBrush = MakeBrush(Color.FromArgb(0x0D, 0xEF, 0x44, 0x44)); // ~5% alpha red
 
         // Power-up & UI pens
-        private static readonly Pen _whirlwindPen = MakePen(_whirlwindBrush, 2.0);
-        private static readonly Pen _piercingLancePen = MakePen(_piercingLanceBrush, 2.0);
-        private static readonly Pen _reflectShieldPen = MakePen(_reflectShieldBrush, 2.0);
+        private static readonly Pen _whirlwindPen = MakePen(WhirlwindBrush, 2.0);
+        private static readonly Pen _piercingLancePen = MakePen(PiercingLanceBrush, 2.0);
+        private static readonly Pen _reflectShieldPen = MakePen(ReflectShieldBrush, 2.0);
+        private static readonly Pen _whirlwindRingPen = MakePen(WhirlwindBrush, 3.0);
+        private static readonly Pen _piercingLanceRingPen = MakePen(PiercingLanceBrush, 3.0);
+        private static readonly Pen _reflectShieldRingPen = MakePen(ReflectShieldBrush, 3.0);
         private static readonly Pen _shockwavePen = MakePen(_shockwaveBrush, 1.5);
         private static readonly Pen _shockwaveDangerPen = MakePen(Color.FromArgb(0x88, 0xEF, 0x44, 0x44), 1.5, DashStyles.Dash);
         private static readonly Pen _shockwaveArmedDangerPen = MakePen(Color.FromArgb(0x44, 0xEF, 0x44, 0x44), 1.5, DashStyles.Dash);
@@ -72,5 +78,13 @@ namespace Arena.Desktop.Controls
             int n = _playerBrushes.Length;
             return _playerBrushes[((playerId % n) + n) % n];
         }
+
+        private static Pen? RingPenForBuff(PowerUpType type) => type switch
+        {
+            PowerUpType.WhirlwindBlade => _whirlwindRingPen,
+            PowerUpType.PiercingLance => _piercingLanceRingPen,
+            PowerUpType.ReflectShield => _reflectShieldRingPen,
+            _ => null
+        };
     }
 }

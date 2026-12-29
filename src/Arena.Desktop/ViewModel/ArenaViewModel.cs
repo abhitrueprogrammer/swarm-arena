@@ -215,6 +215,7 @@ namespace Arena.Desktop.ViewModel
                     _trackedEntities[e.Id] = new TrackedEntity(
                         e.Id, e.PlayerId, e.X, e.Y,
                         IsAlive: true, e.Deaths, e.Kills, e.Health, e.AttackPower,
+                        Buff: e.Buff,
                         DiedAtTick: null);
                 }
                 if (endedWithoutRestart)

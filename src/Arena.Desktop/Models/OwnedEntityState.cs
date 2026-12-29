@@ -28,6 +28,11 @@ public partial class OwnedEntityState : ObservableObject
 
     [ObservableProperty]
     private bool isAlive;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BuffSecondsRemaining))]
+    private ActiveBuff? buff;
+
+    public double BuffSecondsRemaining => (Buff?.TicksRemaining ?? 0) / GameRules.TicksPerSecond;
 
     [ObservableProperty]
     private int? diedAtTick;

@@ -120,7 +120,7 @@ public sealed class ArenaAuthServiceTests
     }
 
     [Fact]
-    public async Task RegisterAsync_ServerError_ThrowsHttpRequestExceptionWithStatusAndBody()
+    public async Task RegisterAsync_ServerError_ThrowsHttpRequestExceptionWithStatusOnly()
     {
         var handler = new StubHttpMessageHandler((_, _) =>
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest)
@@ -134,11 +134,11 @@ public sealed class ArenaAuthServiceTests
             sut.RegisterAsync("http://localhost:5000", "p@arena.test", "123", CancellationToken.None));
 
         Assert.Equal(HttpStatusCode.BadRequest, ex.StatusCode);
-        Assert.Contains("Password too short", ex.Message, StringComparison.Ordinal);
+        Assert.Equal("Register failed (400 BadRequest).", ex.Message);
     }
 
     [Fact]
-    public async Task RegisterAsync_BadRequestWithValidationProblemDetails_JoinsErrorMessages()
+    public async Task RegisterAsync_BadRequestWithValidationProblemDetails_JoinsErrorMessagesWithNewlines()
     {
         const string json = """
             {
@@ -160,7 +160,7 @@ public sealed class ArenaAuthServiceTests
 
         Assert.Equal(HttpStatusCode.BadRequest, ex.StatusCode);
         Assert.Equal(
-            "Email 'dup@arena.test' is already taken. Passwords must be at least 6 characters.",
+            $"Email 'dup@arena.test' is already taken.{Environment.NewLine}Passwords must be at least 6 characters.",
             ex.Message);
     }
 
@@ -177,7 +177,7 @@ public sealed class ArenaAuthServiceTests
             sut.RegisterAsync("http://localhost:5000", "p@arena.test", "123", CancellationToken.None));
 
         Assert.Equal(HttpStatusCode.BadRequest, ex.StatusCode);
-        Assert.Equal($"Register failed: 400 BadRequest. Body: {json}", ex.Message);
+        Assert.Equal("Register failed (400 BadRequest).", ex.Message);
     }
 
     [Fact]
@@ -256,7 +256,39 @@ public sealed class ArenaAuthServiceTests
             sut.LoginAsync("http://localhost:5000", "u@arena.test", "wrong", CancellationToken.None));
 
         Assert.Equal(HttpStatusCode.Unauthorized, ex.StatusCode);
-        Assert.Contains("Invalid credentials", ex.Message, StringComparison.Ordinal);
+        Assert.Equal("Login failed (401 Unauthorized).", ex.Message);
+    }
+
+    [Fact]
+    public async Task LoginAsync_UnauthorizedWithFailedDetail_ThrowsFriendlyInvalidCredentialsMessage()
+    {
+        const string json = """{"type":"about:blank","title":"Unauthorized","status":401,"detail":"Failed"}""";
+        var handler = new StubHttpMessageHandler((_, _) =>
+            Task.FromResult(JsonResponse(HttpStatusCode.Unauthorized, json)));
+        var sut = CreateService(handler, out var client);
+        using var _ = client;
+
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() =>
+            sut.LoginAsync("http://localhost:5000", "u@arena.test", "wrong", CancellationToken.None));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, ex.StatusCode);
+        Assert.Equal("Invalid email or password.", ex.Message);
+    }
+
+    [Fact]
+    public async Task LoginAsync_UnauthorizedWithCustomDetail_PassesDetailThroughVerbatim()
+    {
+        const string json = """{"type":"about:blank","title":"Unauthorized","status":401,"detail":"Some new server message"}""";
+        var handler = new StubHttpMessageHandler((_, _) =>
+            Task.FromResult(JsonResponse(HttpStatusCode.Unauthorized, json)));
+        var sut = CreateService(handler, out var client);
+        using var _ = client;
+
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() =>
+            sut.LoginAsync("http://localhost:5000", "u@arena.test", "wrong", CancellationToken.None));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, ex.StatusCode);
+        Assert.Equal("Some new server message", ex.Message);
     }
 
     [Theory]

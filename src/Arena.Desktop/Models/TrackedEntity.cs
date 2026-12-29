@@ -1,3 +1,5 @@
+using Arena.Contracts;
+
 namespace Arena.Desktop.Models;
 
 public sealed record TrackedEntity(
@@ -10,4 +12,5 @@ public sealed record TrackedEntity(
     int Kills,
     int Health,
     int AttackPower,
+    ActiveBuff? Buff = null,
      int? DiedAtTick = null);

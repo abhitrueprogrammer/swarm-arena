@@ -1,68 +1,91 @@
-<UserControl x:Class="Arena.Desktop.Views.Controls.EntityRosterView"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Name="Root">
+<UserControl
+    x:Class="Arena.Desktop.Views.Controls.EntityRosterView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:contracts="clr-namespace:Arena.Contracts;assembly=Arena.Contracts"
+    xmlns:controls="clr-namespace:Arena.Desktop.Controls"
+    x:Name="Root">
     <UserControl.Resources>
-        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
         <Style TargetType="Button">
-            <Setter Property="Padding" Value="10,4"/>
-            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="Margin" Value="0,0,6,0" />
         </Style>
     </UserControl.Resources>
 
     <Grid Margin="8">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <TextBlock FontSize="14" FontWeight="Bold" Margin="0,0,0,8">
-            <Run Text="MY SWARM ("/><Run Text="{Binding OwnedCount, Mode=OneWay}"/><Run Text=" / 10)"/>
+        <TextBlock
+            Margin="0,0,0,8"
+            FontSize="14"
+            FontWeight="Bold">
+            <Run Text="MY SWARM (" /><Run Text="{Binding OwnedCount, Mode=OneWay}" /><Run Text=" / 10)" />
         </TextBlock>
 
         <DockPanel Grid.Row="1">
             <StackPanel DockPanel.Dock="Top">
-                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                    <Button Content="Spawn 1" Command="{Binding SpawnOneCommand}"/>
-                    <Button Content="Fill to 10" Command="{Binding SpawnToMaxCommand}"/>
+                <StackPanel Margin="0,0,0,6" Orientation="Horizontal">
+                    <Button Command="{Binding SpawnOneCommand}" Content="Spawn 1" />
+                    <Button Command="{Binding SpawnToMaxCommand}" Content="Fill to 10" />
                 </StackPanel>
                 <DockPanel Margin="0,0,0,6">
-                    <Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Apply"
-                            Command="{Binding ApplyBulkStrategyCommand}"/>
-                    <ComboBox ItemsSource="{Binding Strategies}" DisplayMemberPath="DisplayName"
-                              SelectedItem="{Binding SelectedBulkStrategy}"/>
+                    <Button
+                        Margin="6,0,0,0"
+                        Command="{Binding ApplyBulkStrategyCommand}"
+                        Content="Apply"
+                        DockPanel.Dock="Right" />
+                    <ComboBox
+                        DisplayMemberPath="DisplayName"
+                        ItemsSource="{Binding Strategies}"
+                        SelectedItem="{Binding SelectedBulkStrategy}" />
                 </DockPanel>
                 <DockPanel Margin="0,0,0,8">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                        <Button Content="Pause" Margin="6,0,0,0"
-                                Command="{Binding PauseSelectedCommand}"/>
-                        <Button Content="Resume" Margin="6,0,0,0"
-                                Command="{Binding ResumeSelectedCommand}"/>
+                        <Button
+                            Margin="6,0,0,0"
+                            Command="{Binding PauseSelectedCommand}"
+                            Content="Pause" />
+                        <Button
+                            Margin="6,0,0,0"
+                            Command="{Binding ResumeSelectedCommand}"
+                            Content="Resume" />
                     </StackPanel>
-                    <CheckBox VerticalAlignment="Center"
-                              IsChecked="{Binding IsAllChecked, Mode=OneWay}"
-                              IsEnabled="{Binding HasOwnedEntities}"
-                              Command="{Binding ToggleSelectAllCommand}">
+                    <CheckBox
+                        VerticalAlignment="Center"
+                        Command="{Binding ToggleSelectAllCommand}"
+                        IsChecked="{Binding IsAllChecked, Mode=OneWay}"
+                        IsEnabled="{Binding HasOwnedEntities}">
                         <TextBlock>
-                            <Run Text="All ("/><Run Text="{Binding CheckedCount, Mode=OneWay}"/><Run Text=")"/>
+                            <Run Text="All (" /><Run Text="{Binding CheckedCount, Mode=OneWay}" /><Run Text=")" />
                         </TextBlock>
                     </CheckBox>
                 </DockPanel>
             </StackPanel>
 
-            <!-- Detail card: fixed height so switching bots never shifts the list -->
-            <Border DockPanel.Dock="Bottom" Height="150" Padding="10"
-                    BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}"
-                    BorderThickness="1" CornerRadius="4">
+            <!--  Detail card: fixed height so switching bots never shifts the list  -->
+            <Border
+                Height="150"
+                Padding="10"
+                BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}"
+                BorderThickness="1"
+                CornerRadius="4"
+                DockPanel.Dock="Bottom">
                 <Grid x:Name="CardHost" DataContext="{x:Null}">
-                    <TextBlock Text="Select a owned bot from the list or grid" Opacity="0.6"
-                               HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Opacity="0.6"
+                        Text="Select a owned bot from the list or grid">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
-                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Setter Property="Visibility" Value="Collapsed" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding}" Value="{x:Null}">
-                                        <Setter Property="Visibility" Value="Visible"/>
+                                        <Setter Property="Visibility" Value="Visible" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -73,108 +96,187 @@
                             <Style TargetType="StackPanel">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding}" Value="{x:Null}">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Setter Property="Visibility" Value="Collapsed" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </StackPanel.Style>
                         <TextBlock>
-                            <Run Text="HP "/><Run Text="{Binding Health, Mode=OneWay}"/>
-                            <Run Text="   K/D "/><Run Text="{Binding Kills, Mode=OneWay}"/><Run Text="/"/><Run Text="{Binding Deaths, Mode=OneWay}"/>
-                            <Run Text="   ("/><Run Text="{Binding X, Mode=OneWay}"/><Run Text=", "/><Run Text="{Binding Y, Mode=OneWay}"/><Run Text=")"/>
+                            <Run Text="HP " /><Run Text="{Binding Health, Mode=OneWay}" />
+                            <Run Text="   K/D " /><Run Text="{Binding Kills, Mode=OneWay}" /><Run Text="/" /><Run Text="{Binding Deaths, Mode=OneWay}" />
+                            <Run Text="   (" /><Run Text="{Binding X, Mode=OneWay}" /><Run Text=", " /><Run Text="{Binding Y, Mode=OneWay}" /><Run Text=")" />
                         </TextBlock>
-                        <TextBlock Foreground="#B45309" Margin="0,4,0,0"
-                                   Text="{Binding RespawnSecondsRemaining, StringFormat='Respawning in {0:0.0}s'}">
+                        <TextBlock
+                            Margin="0,4,0,0"
+                            Foreground="#B45309"
+                            Text="{Binding RespawnSecondsRemaining, StringFormat='Respawning in {0:0.0}s'}">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
-                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsAlive}" Value="False">
-                                            <Setter Property="Visibility" Value="Visible"/>
+                                            <Setter Property="Visibility" Value="Visible" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
+                        <TextBlock Margin="0,4,0,0" FontWeight="SemiBold">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Buff}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Buff.Type}" Value="{x:Static contracts:PowerUpType.WhirlwindBlade}">
+                                            <Setter Property="Foreground" Value="{x:Static controls:ArenaGridCanvas.WhirlwindBrush}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Buff.Type}" Value="{x:Static contracts:PowerUpType.PiercingLance}">
+                                            <Setter Property="Foreground" Value="{x:Static controls:ArenaGridCanvas.PiercingLanceBrush}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Buff.Type}" Value="{x:Static contracts:PowerUpType.ReflectShield}">
+                                            <Setter Property="Foreground" Value="{x:Static controls:ArenaGridCanvas.ReflectShieldBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                            <Run Text="{Binding Buff.Type, Mode=OneWay}" /><Run Text=" (" /><Run Text="{Binding BuffSecondsRemaining, Mode=OneWay, StringFormat={}{0:0.0}s}" /><Run Text=")" />
+                        </TextBlock>
                         <DockPanel Margin="0,8,0,0">
-                            <Button DockPanel.Dock="Right" Width="72" Margin="6,0,0,0"
-                                    Command="{Binding DataContext.TogglePauseCommand, ElementName=Root}"
-                                    CommandParameter="{Binding}">
+                            <Button
+                                Width="72"
+                                Margin="6,0,0,0"
+                                Command="{Binding DataContext.TogglePauseCommand, ElementName=Root}"
+                                CommandParameter="{Binding}"
+                                DockPanel.Dock="Right">
                                 <Button.Style>
-                                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                                        <Setter Property="Content" Value="Pause"/>
+                                    <Style BasedOn="{StaticResource {x:Type Button}}" TargetType="Button">
+                                        <Setter Property="Content" Value="Pause" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding ControlMode}" Value="Paused">
-                                                <Setter Property="Content" Value="Resume"/>
+                                                <Setter Property="Content" Value="Resume" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </Button.Style>
                             </Button>
-                            <ComboBox x:Name="CardStrategy" DisplayMemberPath="DisplayName" SelectedValuePath="Id"
-                                      ItemsSource="{Binding DataContext.Strategies, ElementName=Root}"
-                                      SelectedValue="{Binding StrategyId, Mode=OneWay}"
-                                      SelectionChanged="OnCardStrategyChanged"/>
+                            <ComboBox
+                                x:Name="CardStrategy"
+                                DisplayMemberPath="DisplayName"
+                                ItemsSource="{Binding DataContext.Strategies, ElementName=Root}"
+                                SelectedValue="{Binding StrategyId, Mode=OneWay}"
+                                SelectedValuePath="Id"
+                                SelectionChanged="OnCardStrategyChanged" />
                         </DockPanel>
-                        <TextBlock Text="{Binding LastFaultMessage}" ToolTip="{Binding LastFaultMessage}"
-                                   Foreground="#DC2626" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
-                                   MaxHeight="48" Margin="0,6,0,0"/>
+                        <TextBlock
+                            MaxHeight="48"
+                            Margin="0,6,0,0"
+                            Foreground="#DC2626"
+                            Text="{Binding LastFaultMessage}"
+                            TextTrimming="CharacterEllipsis"
+                            TextWrapping="Wrap"
+                            ToolTip="{Binding LastFaultMessage}" />
                     </StackPanel>
                 </Grid>
             </Border>
 
-            <ListBox x:Name="SlotList" Margin="0,0,0,8"
-                     ItemsSource="{Binding OwnedEntities}"
-                     HorizontalContentAlignment="Stretch" SelectionChanged="OnSlotSelectionChanged"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox
+                x:Name="SlotList"
+                Margin="0,0,0,8"
+                HorizontalContentAlignment="Stretch"
+                ItemsSource="{Binding OwnedEntities}"
+                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                SelectionChanged="OnSlotSelectionChanged">
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
-                        <Setter Property="Height" Value="30"/>
+                        <Setter Property="Height" Value="30" />
                     </Style>
                 </ListBox.ItemContainerStyle>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <Grid x:Name="Row">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="22"/>
-                                <ColumnDefinition Width="54"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="20"/>
+                                <ColumnDefinition Width="22" />
+                                <ColumnDefinition Width="54" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="20" />
                             </Grid.ColumnDefinitions>
-                            <CheckBox Grid.Column="0" VerticalAlignment="Center"
-                                      IsChecked="{Binding IsChecked, Mode=TwoWay}"
-                                      Command="{Binding DataContext.RefreshBulkSelectionCommand, ElementName=Root}"/>
-                            <ProgressBar x:Name="Hp" Grid.Column="1" Height="6" Maximum="100"
-                                         Foreground="#16A34A"
-                                         Value="{Binding Health, Mode=OneWay}"/>
-                            <TextBlock x:Name="Status" Grid.Column="1" Visibility="Collapsed" VerticalAlignment="Center"
-                                       Text="{Binding RespawnSecondsRemaining, StringFormat={}{0:0.0}s}"/>
-                            <TextBlock x:Name="Name" Grid.Column="2" Margin="6,0" VerticalAlignment="Center"
-                                       Text="{Binding StrategyId}" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock x:Name="Icon" Grid.Column="3" VerticalAlignment="Center" FontWeight="Bold"
-                                       Text="!" Foreground="#DC2626"/>
+                            <CheckBox
+                                Grid.Column="0"
+                                VerticalAlignment="Center"
+                                Command="{Binding DataContext.RefreshBulkSelectionCommand, ElementName=Root}"
+                                IsChecked="{Binding IsChecked, Mode=TwoWay}" />
+                            <ProgressBar
+                                x:Name="Hp"
+                                Grid.Column="1"
+                                Height="6"
+                                Foreground="#16A34A"
+                                Maximum="100"
+                                Value="{Binding Health, Mode=OneWay}" />
+                            <TextBlock
+                                x:Name="Status"
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                Text="{Binding RespawnSecondsRemaining, StringFormat={}{0:0.0}s}"
+                                Visibility="Collapsed" />
+                            <TextBlock
+                                x:Name="Name"
+                                Grid.Column="2"
+                                Margin="6,0"
+                                VerticalAlignment="Center"
+                                Text="{Binding StrategyId}"
+                                TextTrimming="CharacterEllipsis" />
+                            <Ellipse
+                                x:Name="BuffDot"
+                                Grid.Column="3"
+                                Width="8"
+                                Height="8"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Visibility="Collapsed" />
+                            <TextBlock
+                                x:Name="Icon"
+                                Grid.Column="4"
+                                VerticalAlignment="Center"
+                                FontWeight="Bold"
+                                Foreground="#DC2626"
+                                Text="!" />
                         </Grid>
                         <DataTemplate.Triggers>
                             <DataTrigger Binding="{Binding LastFaultMessage}" Value="{x:Null}">
-                                <Setter TargetName="Icon" Property="Text" Value=""/>
+                                <Setter TargetName="Icon" Property="Text" Value="" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding LastFaultMessage}" Value="">
-                                <Setter TargetName="Icon" Property="Text" Value=""/>
+                                <Setter TargetName="Icon" Property="Text" Value="" />
                             </DataTrigger>
                             <MultiDataTrigger>
                                 <MultiDataTrigger.Conditions>
-                                    <Condition Binding="{Binding ControlMode}" Value="Paused"/>
-                                    <Condition Binding="{Binding LastFaultMessage}" Value="{x:Null}"/>
+                                    <Condition Binding="{Binding ControlMode}" Value="Paused" />
+                                    <Condition Binding="{Binding LastFaultMessage}" Value="{x:Null}" />
                                 </MultiDataTrigger.Conditions>
-                                <Setter TargetName="Icon" Property="Text" Value="⏸"/>
-                                <Setter TargetName="Icon" Property="Foreground" Value="#777C87"/>
-                                <Setter TargetName="Hp" Property="Foreground" Value="#777C87"/>
+                                <Setter TargetName="Icon" Property="Text" Value="⏸" />
+                                <Setter TargetName="Icon" Property="Foreground" Value="#777C87" />
+                                <Setter TargetName="Hp" Property="Foreground" Value="#777C87" />
                             </MultiDataTrigger>
                             <DataTrigger Binding="{Binding IsAlive}" Value="False">
-                                <Setter TargetName="Row" Property="Opacity" Value="0.55"/>
-                                <Setter TargetName="Hp" Property="Visibility" Value="Collapsed"/>
-                                <Setter TargetName="Status" Property="Visibility" Value="Visible"/>
-                                <Setter TargetName="Icon" Property="Text" Value=""/>
+                                <Setter TargetName="Row" Property="Opacity" Value="0.55" />
+                                <Setter TargetName="Hp" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="Status" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="Icon" Property="Text" Value="" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Buff.Type}" Value="{x:Static contracts:PowerUpType.WhirlwindBlade}">
+                                <Setter TargetName="BuffDot" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="BuffDot" Property="Fill" Value="{x:Static controls:ArenaGridCanvas.WhirlwindBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Buff.Type}" Value="{x:Static contracts:PowerUpType.PiercingLance}">
+                                <Setter TargetName="BuffDot" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="BuffDot" Property="Fill" Value="{x:Static controls:ArenaGridCanvas.PiercingLanceBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Buff.Type}" Value="{x:Static contracts:PowerUpType.ReflectShield}">
+                                <Setter TargetName="BuffDot" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="BuffDot" Property="Fill" Value="{x:Static controls:ArenaGridCanvas.ReflectShieldBrush}" />
                             </DataTrigger>
                         </DataTemplate.Triggers>
                     </DataTemplate>
@@ -182,10 +284,16 @@
             </ListBox>
         </DockPanel>
 
-        <Border Grid.Row="1" Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
-                Visibility="{Binding IsSpectatorOnly, Converter={StaticResource BoolToVis}}">
-            <TextBlock Text="Spectating. Bot commands are off." Opacity="0.6" TextWrapping="Wrap"
-                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <Border
+            Grid.Row="1"
+            Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
+            Visibility="{Binding IsSpectatorOnly, Converter={StaticResource BoolToVis}}">
+            <TextBlock
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Opacity="0.6"
+                Text="Spectating. Bot commands are off."
+                TextWrapping="Wrap" />
         </Border>
     </Grid>
 </UserControl>

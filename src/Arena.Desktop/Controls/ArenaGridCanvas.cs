@@ -135,6 +135,10 @@ namespace Arena.Desktop.Controls
                     dc.DrawRectangle(null, _selectionPen,
                         new Rect(rect.X + half, rect.Y + half, rect.Width - 2 * half, rect.Height - 2 * half));
                 }
+                if (entity.IsAlive && entity.Buff is { } buff)
+                {
+                    DrawBuffRing(dc, TileRect(entity.X, entity.Y), buff);
+                }
             }
 
             foreach (var powerup in snapshot.PowerUps)
