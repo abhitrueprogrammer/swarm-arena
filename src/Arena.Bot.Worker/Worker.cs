@@ -222,15 +222,11 @@ public class Worker(
         }
     }
 
-    private static readonly Func<IEntityStrategy>[] StrategyFactories =
-    [
-        () => new HunterStrategy(),
-        () => new RandomWalkerStrategy(),
-    ];
+
 
     private static IEntityStrategy CreateStrategy(int counter)
     {
-        var strategy = StrategyFactories[counter % StrategyFactories.Length]();
+        var strategy = BuiltInStrategies.All[counter % BuiltInStrategies.All.Count].Create();
         Console.WriteLine($"Creating {strategy.GetType().Name} for entity {counter}");
         return strategy;
     }

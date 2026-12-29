@@ -1,4 +1,5 @@
-﻿using Arena.Desktop.Models;
+﻿using Arena.Bot.Core;
+using Arena.Desktop.Models;
 using Arena.Desktop.Services;
 using Arena.Desktop.ViewModel;
 using Arena.Desktop.Views;
@@ -35,10 +36,8 @@ public partial class App : Application
         services.AddSingleton<LeaderboardViewModel>();
         services.AddSingleton<EventFeedViewModel>();
         services.AddSingleton(new StrategyRegistry(
-        [
-            new StrategyDescriptor("hunter", "Hunter", "BuiltIn", () => new HunterStrategy(), "Chases the nearest enemy (X before Y) and attacks when adjacent."),
-            new StrategyDescriptor("random-walker", "Random Walker", "BuiltIn", () => new RandomWalkerStrategy(), "Moves randomly and attacks adjacent enemies.")
-        ]));
+            BuiltInStrategies.All.Select(s =>
+                new StrategyDescriptor(s.Id, s.DisplayName, "BuiltIn", s.Create, s.Description))));
         services.AddSingleton<BotRunnerService>();
         services.AddSingleton<MainWindowViewModel>();
         services.AddHttpClient("ArenaAuth");
