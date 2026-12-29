@@ -6,4 +6,5 @@ public sealed record StrategyDescriptor(
     string Id,
     string DisplayName,
     string Source,
-    Func<IEntityStrategy> Create);
+    Func<IEntityStrategy> Create,
+    string Description = "");

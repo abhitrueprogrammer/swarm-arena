@@ -36,8 +36,8 @@ public partial class App : Application
         services.AddSingleton<EventFeedViewModel>();
         services.AddSingleton(new StrategyRegistry(
         [
-            new StrategyDescriptor("hunter", "Hunter", "BuiltIn", () => new HunterStrategy()),
-            new StrategyDescriptor("random-walker", "Random Walker", "BuiltIn", () => new RandomWalkerStrategy())
+            new StrategyDescriptor("hunter", "Hunter", "BuiltIn", () => new HunterStrategy(), "Chases the nearest enemy (X before Y) and attacks when adjacent."),
+            new StrategyDescriptor("random-walker", "Random Walker", "BuiltIn", () => new RandomWalkerStrategy(), "Moves randomly and attacks adjacent enemies.")
         ]));
         services.AddSingleton<BotRunnerService>();
         services.AddSingleton<MainWindowViewModel>();

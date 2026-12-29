@@ -11,6 +11,9 @@
             <Setter Property="Padding" Value="10,4" />
             <Setter Property="Margin" Value="0,0,6,0" />
         </Style>
+        <Style x:Key="StrategyComboBoxItemStyle" TargetType="ComboBoxItem">
+            <Setter Property="ToolTip" Value="{Binding Description}" />
+        </Style>
     </UserControl.Resources>
 
     <Grid Margin="8">
@@ -40,8 +43,10 @@
                         DockPanel.Dock="Right" />
                     <ComboBox
                         DisplayMemberPath="DisplayName"
+                        ItemContainerStyle="{StaticResource StrategyComboBoxItemStyle}"
                         ItemsSource="{Binding Strategies}"
-                        SelectedItem="{Binding SelectedBulkStrategy}" />
+                        SelectedItem="{Binding SelectedBulkStrategy}"
+                        ToolTip="{Binding SelectedItem.Description, RelativeSource={RelativeSource Self}}" />
                 </DockPanel>
                 <DockPanel Margin="0,0,0,8">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -164,10 +169,12 @@
                             <ComboBox
                                 x:Name="CardStrategy"
                                 DisplayMemberPath="DisplayName"
+                                ItemContainerStyle="{StaticResource StrategyComboBoxItemStyle}"
                                 ItemsSource="{Binding DataContext.Strategies, ElementName=Root}"
                                 SelectedValue="{Binding StrategyId, Mode=OneWay}"
                                 SelectedValuePath="Id"
-                                SelectionChanged="OnCardStrategyChanged" />
+                                SelectionChanged="OnCardStrategyChanged"
+                                ToolTip="{Binding SelectedItem.Description, RelativeSource={RelativeSource Self}}" />
                         </DockPanel>
                         <TextBlock
                             MaxHeight="48"
