@@ -226,7 +226,8 @@ public class Worker(
 
     private static IEntityStrategy CreateStrategy(int counter)
     {
-        var strategy = BuiltInStrategies.All[counter % BuiltInStrategies.All.Count].Create();
+        var index = Random.Shared.Next(BuiltInStrategies.All.Count);
+        var strategy = BuiltInStrategies.All[index].Create();
         Console.WriteLine($"Creating {strategy.GetType().Name} for entity {counter}");
         return strategy;
     }
