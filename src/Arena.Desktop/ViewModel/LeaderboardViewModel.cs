@@ -62,8 +62,13 @@ namespace Arena.Desktop.ViewModel
             {
                 if (ev is MatchEnded ended)
                 {
-                    var winner = ended.WinnerId > 0 ? $"Player {ended.WinnerId}" : "No winner";
-                    BannerText = $"Match #{ended.MatchId} ended — Winner: {winner}";
+                    var outcome = ended.WinnerIds switch
+                    {
+                        [var id] when id > 0 => $"Winner: Player {id}",
+                        { Length: > 1 } ids => $"Draw: Players {string.Join(", ", ids)}",
+                        _ => "Winner: No winner"
+                    };
+                    BannerText = $"Match #{ended.MatchId} ended — {outcome}";
                     IsBannerVisible = true;
                 }
             }

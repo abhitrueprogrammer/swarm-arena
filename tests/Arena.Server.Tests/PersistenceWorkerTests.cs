@@ -44,8 +44,7 @@ public class PersistenceWorkerTests
                 Status = MatchStatus.Completed,
                 StartedAt = DateTimeOffset.UtcNow.AddMinutes(-20),
                 EndedAt = DateTimeOffset.UtcNow.AddMinutes(-15),
-                EndTick = 1000,
-                WinnerPlayerId = 1
+                EndTick = 1000
             };
             var completed2 = new MatchRecord
             {
@@ -55,8 +54,7 @@ public class PersistenceWorkerTests
                 Status = MatchStatus.Completed,
                 StartedAt = DateTimeOffset.UtcNow.AddMinutes(-14),
                 EndedAt = DateTimeOffset.UtcNow.AddMinutes(-9),
-                EndTick = 900,
-                WinnerPlayerId = 1
+                EndTick = 900
             };
             var stale = new MatchRecord
             {

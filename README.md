@@ -66,9 +66,12 @@ Run server with:
 
 ## Fun ideas left on table:
 1. Player strats that coordinates all bots like an actual swarm
-2. Custom strats using a UI custom script writer or Pluggable .dll based bot strats.
+2. Custom strats using a UI custom script writer.
 3. Skill based global leaderboard instead of kill feed
-4. Fog of war, bots see only a few paces ahead, powerup to increase visibility
+4. Fog of war, bots see only a few paces ahead, powerup to increase visibility. Also makes performance of server better.
 5. Multiple rooms, supporting 1v1/custom rule per room.
 6. Match replay viewer: Almost everything is deterministic(for a given seed), saving command log can replay the whole match in its entirety.
 7. Actual spectator mode that lets the player spectate without login.
+8. Echo rules of this server on connect using send message.
+9. Only send delta of current grid and send using MessagePack instead of json.
+10. Rate limiting etc to stop bad actors from overwhelming the server

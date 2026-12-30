@@ -255,7 +255,7 @@ public sealed class VisualEffectTests
 
         connection.PublishTick(
             new GridSnapshot(32, 32, []) { Tick = 6000 },
-            [new MatchEnded(6000, winnerId: 1, matchId: 42)]);
+            [new MatchEnded(6000, winnerIds: [1], matchId: 42)]);
         vm.DrainPendingTicks();
 
         Assert.Equal(0, clearedCount);

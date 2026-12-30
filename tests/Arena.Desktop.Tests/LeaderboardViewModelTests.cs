@@ -149,7 +149,7 @@ public sealed class LeaderboardViewModelTests
         Assert.False(leaderboard.IsBannerVisible);
         Assert.Equal(string.Empty, leaderboard.BannerText);
 
-        connection.PublishTick(MakeTickSnapshot(100), [new MatchEnded(100, winnerId: 7, matchId: 42)]);
+        connection.PublishTick(MakeTickSnapshot(100), [new MatchEnded(100, winnerIds: [7], matchId: 42)]);
         arena.DrainPendingTicks();
 
         Assert.True(leaderboard.IsBannerVisible);
@@ -160,13 +160,27 @@ public sealed class LeaderboardViewModelTests
     }
 
     [Fact]
-    public void MatchEnded_WhenWinnerIdZero_ShowsNoWinnerBanner()
+    public void MatchEnded_WhenMultipleWinners_ShowsDrawBanner()
     {
         var (leaderboard, arena, connection) = CreateSut();
         using var _arena = arena;
         using var _leaderboard = leaderboard;
 
-        connection.PublishTick(MakeTickSnapshot(50), [new MatchEnded(50, winnerId: 0, matchId: 9)]);
+        connection.PublishTick(MakeTickSnapshot(80), [new MatchEnded(80, winnerIds: [1, 4], matchId: 12)]);
+        arena.DrainPendingTicks();
+
+        Assert.True(leaderboard.IsBannerVisible);
+        Assert.Equal("Match #12 ended — Draw: Players 1, 4", leaderboard.BannerText);
+    }
+
+    [Fact]
+    public void MatchEnded_WhenWinnerIdsEmpty_ShowsNoWinnerBanner()
+    {
+        var (leaderboard, arena, connection) = CreateSut();
+        using var _arena = arena;
+        using var _leaderboard = leaderboard;
+
+        connection.PublishTick(MakeTickSnapshot(50), [new MatchEnded(50, winnerIds: [], matchId: 9)]);
         arena.DrainPendingTicks();
 
         Assert.True(leaderboard.IsBannerVisible);
@@ -183,7 +197,7 @@ public sealed class LeaderboardViewModelTests
         connection.PublishLeaderboard([new LeaderboardEntry(PlayerId: 1, Kills: 10)]);
         connection.PublishTick(
             MakeTickSnapshot(10, MakeEntity(id: 1, playerId: 1, kills: 2, deaths: 1)),
-            [new MatchEnded(10, winnerId: 1, matchId: 3)]);
+            [new MatchEnded(10, winnerIds: [1], matchId: 3)]);
         arena.DrainPendingTicks();
 
         Assert.NotEmpty(leaderboard.GlobalTop);
@@ -210,7 +224,7 @@ public sealed class LeaderboardViewModelTests
         connection.PublishLeaderboard([new LeaderboardEntry(PlayerId: 1, Kills: 5)]);
         connection.PublishTick(
             MakeTickSnapshot(10, MakeEntity(id: 1, playerId: 1, kills: 1, deaths: 0)),
-            [new MatchEnded(10, winnerId: 1, matchId: 1)]);
+            [new MatchEnded(10, winnerIds: [1], matchId: 1)]);
         arena.DrainPendingTicks();
 
         Assert.Empty(leaderboard.GlobalTop);

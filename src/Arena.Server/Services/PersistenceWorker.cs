@@ -207,7 +207,6 @@ public sealed class PersistenceWorker(
                             match.Status = MatchStatus.Completed;
                             match.EndTick = ended.Tick;
                             match.EndedAt = DateTimeOffset.UtcNow;
-                            match.WinnerPlayerId = ended.WinnerId > 0 ? ended.WinnerId : null;
 
                             foreach (var (playerId, stats) in _matchStats)
                             {

@@ -366,7 +366,7 @@ public sealed class StrategyTests
         // MatchEnded resets hold counter so blocking resumes cleanly.
         var afterReset = strategy.Decide(
             self,
-            MakeContext(self, [enemy], powerUps: [kit], events: [new MatchEnded(4, 1, 1)], tick: 4));
+            MakeContext(self, [enemy], powerUps: [kit], events: [new MatchEnded(4, [1], 1)], tick: 4));
         Assert.IsType<MoveDecision>(afterReset);
     }
 
@@ -475,7 +475,7 @@ public sealed class StrategyTests
         // MatchEnded clears lock -> chases closer enemy (Down).
         var afterMatchEnd = strategy.Decide(
             self,
-            MakeContext(self, [closer, attacker], events: [new MatchEnded(11, 1, 1)], tick: 11));
+            MakeContext(self, [closer, attacker], events: [new MatchEnded(11, [1], 1)], tick: 11));
         Assert.Equal(Direction.Down, Assert.IsType<MoveDecision>(afterMatchEnd).Direction);
 
         // Lock again on tick 12, then rewind to tick 5 -> clears lock!

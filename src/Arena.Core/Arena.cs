@@ -29,21 +29,17 @@ public partial class ArenaObject
         Emit(new MatchStarted(_seed, _matchId));
     }
 
-    public int? GetWinner()
+    public int[] GetWinners()
     {
         return _entities.Values
             .GroupBy(e => e.PlayerId)
-            .Select(g => new
-            {
-                PlayerId = g.Key,
-                Kills = g.Sum(e => e.Kills),
-                Deaths = g.Sum(e => e.Deaths)
-            })
-            .OrderByDescending(p => p.Kills)
-            .ThenBy(p => p.Deaths)
-            .ThenBy(p => p.PlayerId)
-            .Select(p => (int?)p.PlayerId)
-            .FirstOrDefault();
+            .GroupBy(g => (Kills: g.Sum(e => e.Kills), Deaths: g.Sum(e => e.Deaths)))
+            .OrderByDescending(g => g.Key.Kills)
+            .ThenBy(g => g.Key.Deaths)
+            .FirstOrDefault()
+            ?.Select(g => g.Key)
+            .Order()
+            .ToArray() ?? [];
     }
 
     public (GridSnapshot Grid, IReadOnlyList<Event> Events) Step(TickCommands commands)
@@ -61,8 +57,8 @@ public partial class ArenaObject
         // check if match ended. If yes, emit Winner event and cleanup
         if (_tick == _matchDurationTicks)
         {
-            var winner = GetWinner();
-            Emit(new MatchEnded(_tick, winner ?? 0, _matchId));
+            var winners = GetWinners();
+            Emit(new MatchEnded(_tick, winners, _matchId));
             ResetBoard();
         }
         else

@@ -177,7 +177,13 @@ public class Worker(
 
             foreach (var ended in events.OfType<MatchEnded>())
             {
-                Console.WriteLine($"[Match {ended.MatchId} ended at tick {ended.Tick}] Winner player: {ended.WinnerId}");
+                var outcome = ended.WinnerIds switch
+                {
+                    [var id] when id > 0 => $"Player {id}",
+                    { Length: > 1 } ids => $"Draw ({string.Join(", ", ids)})",
+                    _ => "No winner"
+                };
+                Console.WriteLine($"[Match {ended.MatchId} ended at tick {ended.Tick}] Winner: {outcome}");
             }
 
             foreach (var joined in events

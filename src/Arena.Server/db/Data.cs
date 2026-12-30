@@ -19,11 +19,6 @@ public class AppDbContext : IdentityDbContext<AppUser>
         e.Property(m => m.Status).HasConversion<string>();
         e.HasIndex(m => new { m.ServerRunId, m.ArenaMatchId }).IsUnique();
         e.HasIndex(m => new { m.Status, m.StartedAt });
-        e.HasOne<AppUser>()
-            .WithMany()
-            .HasForeignKey(m => m.WinnerPlayerId)
-            .HasPrincipalKey(u => u.PlayerId)
-            .OnDelete(DeleteBehavior.Restrict);
     });
         builder.Entity<MatchParticipant>(e =>
     {

@@ -60,7 +60,7 @@ public sealed class EventFeedViewModelTests
                 new EntityDeathEvent(10, 6, [5], 2, [LocalPlayerId], 0, 0),
                 new EntityRespawned(10, 6, 4, 4),
                 new EntityRemoved(10, 6),
-                new MatchEnded(10, LocalPlayerId, 1)
+                new MatchEnded(10, [LocalPlayerId], 1)
             ]);
         arena.DrainPendingTicks();
         connection.PublishMessage("Server notice");
@@ -91,7 +91,7 @@ public sealed class EventFeedViewModelTests
                 new EntityHitEvent(12, 5, 6, 10, LocalPlayerId, 2),
                 new EntityDeathEvent(12, 6, [5], 2, [LocalPlayerId], 0, 0),
                 new EntityJoined(12, 7, 2, 0, 0),
-                new MatchEnded(12, LocalPlayerId, 1)
+                new MatchEnded(12, [LocalPlayerId], 1)
             ]);
         arena.DrainPendingTicks();
 

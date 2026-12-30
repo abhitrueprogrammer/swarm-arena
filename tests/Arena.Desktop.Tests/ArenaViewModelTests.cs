@@ -299,7 +299,7 @@ public sealed class ArenaViewModelTests
 
         connection.PublishTick(
             MakeTickSnapshot(30),
-            [new MatchEnded(30, winnerId: 2, matchId: 77)]);
+            [new MatchEnded(30, winnerIds: [2], matchId: 77)]);
         vm.DrainPendingTicks();
 
         Assert.Null(vm.MatchId);
@@ -405,7 +405,7 @@ public sealed class ArenaViewModelTests
         vm.DrainPendingTicks();
         Assert.Equal("02:30", vm.MatchTimeRemainingText);
 
-        connection.PublishTick(MakeTickSnapshot(0), [new MatchEnded(6000, winnerId: 1, matchId: 1)]);
+        connection.PublishTick(MakeTickSnapshot(0), [new MatchEnded(6000, winnerIds: [1], matchId: 1)]);
         vm.DrainPendingTicks();
 
         Assert.Equal(string.Empty, vm.MatchTimeRemainingText);
@@ -420,7 +420,7 @@ public sealed class ArenaViewModelTests
         connection.PublishTick(
             MakeTickSnapshot(20),
             [
-                new MatchEnded(6000, winnerId: 1, matchId: 1),
+                new MatchEnded(6000, winnerIds: [1], matchId: 1),
                 new MatchStarted(seed: 123, matchId: 2)
             ]);
         vm.DrainPendingTicks();

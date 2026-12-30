@@ -187,40 +187,34 @@ public class MatchLifecycleTests
         var (_, evts6000) = arena.Step(TickCommands.Collapse(Array.Empty<Command>()));
         var matchEnded = evts6000.OfType<MatchEnded>().Single();
         Assert.Equal(6000, matchEnded.Tick);
-        Assert.Equal(1, matchEnded.WinnerId); // Player 1 (owner of E0) has 1 kill, Player 2 has 0 kills
+        Assert.Equal([1], matchEnded.WinnerIds); // Player 1 (owner of E0) has 1 kill, Player 2 has 0 kills
     }
 
     [Fact]
-    public void WinnerDetermination_TiebreaksByDeathsThenPlayerId()
+    public void WinnerDetermination_ReturnsAllTiedLeadersByKillsThenDeaths()
     {
-        // When kills are equal, fewest deaths wins.
-        // If kills and deaths are equal, lowest PlayerId wins.
         var arena = new ArenaObject(18);
+        Assert.Empty(arena.GetWinners());
+
         arena.Step(TickCommands.Collapse(new Command[]
         {
-            new JoinCommand(1), // Id 0
-            new JoinCommand(2)  // Id 1
+            new JoinCommand(2), // Id 0
+            new JoinCommand(1)  // Id 1
         }));
 
-        // Neither player scores any kills; both have 0 kills and 0 deaths
-        // Lowest PlayerId (1) should win
-        var winner = arena.GetWinner();
-        Assert.NotNull(winner);
-        Assert.Equal(1, winner.Value);
+        // Neither player scores any kills; both have 0 kills and 0 deaths -> draw sorted by PlayerId
+        Assert.Equal([1, 2], arena.GetWinners());
 
-        // Advance to kill E1 (Player 2) so it has 1 death
+        // Advance to kill E1 (Player 1) so Player 2 has 1 kill and 0 deaths
         for (int t = 2; t <= 11; t++)
         {
             arena.Step(TickCommands.Collapse(new Command[]
             {
-                new AttackCommand(1, 0, Direction.Up)
+                new AttackCommand(2, 0, Direction.Up)
             }));
         }
 
-        // Now Player 1 has 1 kill and 0 deaths, Player 2 has 0 kills and 1 death
-        winner = arena.GetWinner();
-        Assert.NotNull(winner);
-        Assert.Equal(1, winner.Value);
+        Assert.Equal([2], arena.GetWinners());
     }
 
     [Fact]

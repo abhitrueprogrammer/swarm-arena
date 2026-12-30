@@ -258,13 +258,13 @@ public record EntityRespawned : Event
 
 public record MatchEnded : Event
 {
-    public int WinnerId { get; init; }
+    public int[] WinnerIds { get; init; }
     public int MatchId { get; init; }
 
-    public MatchEnded(int tick, int winnerId, int matchId)
+    public MatchEnded(int tick, int[]? winnerIds, int matchId)
     {
         Tick = tick;
-        WinnerId = winnerId;
+        WinnerIds = winnerIds ?? [];
         MatchId = matchId;
     }
 

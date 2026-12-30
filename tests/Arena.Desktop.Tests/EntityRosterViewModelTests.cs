@@ -955,7 +955,7 @@ public sealed class EntityRosterViewModelTests
         Assert.Equal(3.0, entity.RespawnSecondsRemaining, precision: 5);
 
         // MatchEnded resets alive/respawn state while keeping entity and strategy intact.
-        connection.PublishTick(MakeTickSnapshot(30), [new MatchEnded(30, winnerId: 2, matchId: 1)]);
+        connection.PublishTick(MakeTickSnapshot(30), [new MatchEnded(30, winnerIds: [2], matchId: 1)]);
         arena.DrainPendingTicks();
 
         Assert.Same(entity, Assert.Single(roster.OwnedEntities));

@@ -14,7 +14,7 @@ namespace Arena.Server.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("AppUser", b =>
                 {
@@ -173,12 +173,7 @@ namespace Arena.Server.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<int?>("WinnerPlayerId")
-                        .HasColumnType("INTEGER");
-
                     b.HasKey("Id");
-
-                    b.HasIndex("WinnerPlayerId");
 
                     b.HasIndex("ServerRunId", "ArenaMatchId")
                         .IsUnique();
@@ -353,15 +348,6 @@ namespace Arena.Server.Migrations
                         .HasPrincipalKey("PlayerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-                });
-
-            modelBuilder.Entity("MatchRecord", b =>
-                {
-                    b.HasOne("AppUser", null)
-                        .WithMany()
-                        .HasForeignKey("WinnerPlayerId")
-                        .HasPrincipalKey("PlayerId")
-                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>

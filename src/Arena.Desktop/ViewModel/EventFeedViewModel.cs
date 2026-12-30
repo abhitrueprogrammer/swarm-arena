@@ -155,7 +155,7 @@ public partial class EventFeedViewModel : ObservableObject, IDisposable
             Text: ev switch
             {
                 MatchStarted ms => $"Match started: seed={ms.Seed}, matchId={ms.MatchId}",
-                MatchEnded me => $"Match ended: winner={me.WinnerId}, matchId={me.MatchId}",
+                MatchEnded me => $"Match ended: winners=[{string.Join(',', me.WinnerIds)}], matchId={me.MatchId}",
                 EntityJoined ej => $"Entity joined: entityId={ej.EntityId}, playerId={ej.PlayerId}, x={ej.X}, y={ej.Y}",
                 EntityRemoved er => $"Entity removed: entityId={er.EntityId}",
                 EntityDeathEvent ed => $"Entity death: victimId={ed.VictimId}, killerIds=[{string.Join(',', ed.KillerIds ?? Array.Empty<int>())}]",
