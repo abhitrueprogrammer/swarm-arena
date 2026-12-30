@@ -342,6 +342,25 @@ public sealed class ArenaViewModelTests
     }
 
     [Fact]
+    public void ClearTrackedEntities_FlushesQueuedTicksSoDrainDoesNotRepopulate()
+    {
+        var connection = new FakeArenaConnectionService();
+        using var vm = new ArenaViewModel(connection);
+
+        var tickRaised = false;
+        vm.TickReceived += (_, _, _) => tickRaised = true;
+
+        connection.PublishTick(MakeTickSnapshot(10, MakeEntity(5, x: 2, y: 3)), []);
+        vm.ClearTrackedEntities();
+        vm.DrainPendingTicks();
+
+        Assert.False(tickRaised);
+        Assert.Equal(0, vm.LatestSnapshot.Tick);
+        Assert.Empty(vm.LatestSnapshot.Entities);
+        Assert.Null(vm.SelectedEntity);
+    }
+
+    [Fact]
     public void Dispose_UnsubscribesFromConnectionTickReceived()
     {
         var connection = new FakeArenaConnectionService();

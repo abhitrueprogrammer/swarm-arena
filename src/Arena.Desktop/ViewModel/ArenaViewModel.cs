@@ -97,6 +97,7 @@ namespace Arena.Desktop.ViewModel
         }
         public void ClearTrackedEntities()
         {
+            _coalescer.TryConsume(out _, out _, out _);
             EffectsCleared?.Invoke();
             _trackedEntities.Clear();
             SelectedEntity = null;

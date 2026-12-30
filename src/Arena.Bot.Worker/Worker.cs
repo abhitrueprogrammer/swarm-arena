@@ -24,8 +24,9 @@ public class Worker(
             FullMode = BoundedChannelFullMode.DropOldest,
             SingleReader = true
         });
-        var eventChannel = Channel.CreateUnbounded<IReadOnlyList<Event>>(new UnboundedChannelOptions
+        var eventChannel = Channel.CreateBounded<IReadOnlyList<Event>>(new BoundedChannelOptions(500)
         {
+            FullMode = BoundedChannelFullMode.DropOldest,
             SingleReader = true
         });
 

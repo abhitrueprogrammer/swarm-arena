@@ -56,7 +56,7 @@ public partial class OwnedEntityState : ObservableObject
     public void UpdateRespawnCounter(int currentTick)
     {
         RespawnSecondsRemaining = DiedAtTick is int diedAt
-        ? Math.Max(0, (diedAt + GameRules.RespawnTicks - currentTick) / GameRules.TicksPerSecond)
+        ? Math.Clamp((diedAt + GameRules.RespawnTicks - currentTick) / GameRules.TicksPerSecond, 0, GameRules.RespawnTicks / GameRules.TicksPerSecond)
         : 0;
     }
 }
