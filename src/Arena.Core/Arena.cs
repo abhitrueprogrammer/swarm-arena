@@ -92,7 +92,7 @@ public partial class ArenaObject
             {
                 if (contested.Contains(command))
                 {
-                    Emit(new ActionCancelled(_tick, command.EntityId, nameof(MoveCommand), "Movement contested by another entity."));
+                    Emit(new ActionCancelled(_tick, command.EntityId, command.PlayerId, nameof(MoveCommand), "Movement contested by another entity."));
                     continue;
                 }
                 ProcessActionCommand(command);
@@ -141,7 +141,7 @@ public partial class ArenaObject
         {
             if (!TryGetRandomFreeCellExcludingPowerUps(out var spawnX, out var spawnY))
             {
-                Emit(new ActionCancelled(_tick, entity.Id, "Join", "No free cells available for joining."));
+                Emit(new ActionCancelled(_tick, entity.Id, entity.PlayerId, nameof(JoinCommand), "No free cells available for joining."));
                 continue;
             }
 

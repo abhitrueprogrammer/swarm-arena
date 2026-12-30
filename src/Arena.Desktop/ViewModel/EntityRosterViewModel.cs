@@ -91,7 +91,7 @@ namespace Arena.Desktop.ViewModel
                 switch (ev)
                 {
                     case EntityJoined e when e.PlayerId == localPlayerId:
-                    case ActionCancelled { CommandType: "Join" }:
+                    case ActionCancelled { CommandType: nameof(JoinCommand) } ac when ac.PlayerId == localPlayerId:
                         _pendingSpawns = Math.Max(0, _pendingSpawns - 1);
                         break;
 

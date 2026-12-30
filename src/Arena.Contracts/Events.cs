@@ -95,13 +95,15 @@ public record EntityRemoved : Event
 public record ActionCancelled : Event
 {
     public int EntityId { get; init; }
+    public int PlayerId { get; init; }
     public string CommandType { get; init; } = string.Empty;
     public string Reason { get; init; } = string.Empty;
 
-    public ActionCancelled(int tick, int entityId, string commandType, string reason)
+    public ActionCancelled(int tick, int entityId, int playerId, string commandType, string reason)
     {
         Tick = tick;
         EntityId = entityId;
+        PlayerId = playerId;
         CommandType = commandType;
         Reason = reason;
     }

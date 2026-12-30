@@ -149,7 +149,7 @@ public partial class ArenaObject
         var target = _grid.GetEntityAt(targetX, targetY);
         if (target == null)
         {
-            Emit(new ActionCancelled(_tick, entity.Id, nameof(AttackCommand), "No target entity at the specified direction."));
+            Emit(new ActionCancelled(_tick, entity.Id, entity.PlayerId, nameof(AttackCommand), "No target entity at the specified direction."));
             return;
         }
 

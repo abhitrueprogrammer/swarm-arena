@@ -998,11 +998,29 @@ public sealed class EntityRosterViewModelTests
 
         connection.PublishTick(
             MakeTickSnapshot(50),
-            [new ActionCancelled(50, -1, "Join", "No free cells available for joining.")]);
+            [new ActionCancelled(50, -1, LocalPlayerId, nameof(JoinCommand), "No free cells available for joining.")]);
         arena.DrainPendingTicks();
 
         Assert.Equal(EntityRosterViewModel.MaxOwnedEntities - 1, roster._pendingSpawns);
         Assert.True(roster.SpawnOneCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task TickReconciliation_ActionCancelledJoinFromOtherPlayer_DoesNotReleasePendingSlot()
+    {
+        var (roster, arena, connection, runner) = CreateSut();
+        await using var _ = runner;
+        arena.LocalPlayerId = LocalPlayerId;
+
+        await roster.SpawnOneCommand.ExecuteAsync(null);
+        Assert.Equal(1, roster._pendingSpawns);
+
+        connection.PublishTick(
+            MakeTickSnapshot(51),
+            [new ActionCancelled(51, -1, LocalPlayerId + 1, nameof(JoinCommand), "Player owns maximum number of entities allowed")]);
+        arena.DrainPendingTicks();
+
+        Assert.Equal(1, roster._pendingSpawns);
     }
 
     [Fact]

@@ -30,9 +30,8 @@ Aborted/interrupted matches do not count toward match stats or `leaderboard:glob
   - Wrap the Redis `SortedSetRangeByRankWithScoresAsync` + broadcast inside `try/catch` (and log errors) so a transient Redis hiccup doesn't stop the 2 s broadcast loop until restart.
 - [ ] **Optional: guard `ArenaWorker` tick loop** ([ArenaWorker.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Services/ArenaWorker.cs#L26-L49)):
   - Wrap tick execution in `try/catch` so an unexpected exception doesn't stop the 20 Hz simulation loop.
-- [ ] **Fix `_pendingSpawns` mismatch on cancelled joins** ([EntityRosterViewModel.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Desktop/ViewModel/EntityRosterViewModel.cs#L91)):
-  - Hitting `MaxEntitiesPerPlayer` in [Arena.Commands.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.Commands.cs#L62) emits `ActionCancelled` with `CommandType: "JoinCommand"`, not `"Join"`, so `_pendingSpawns` never decrements on that path.
-  - `"Join"` failures in [Arena.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.cs#L144) and [Arena.Commands.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Core/Arena.Commands.cs#L163) carry no `PlayerId`, so another player's failed join also decrements the local `_pendingSpawns`.
+- [x] **Fix `_pendingSpawns` mismatch on cancelled joins** ([EntityRosterViewModel.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Desktop/ViewModel/EntityRosterViewModel.cs#L94)):
+  - Added required `int PlayerId` to `ActionCancelled`, standardized all join-cancel sites to `nameof(JoinCommand)`, and filtered `_pendingSpawns` decrements by `ac.PlayerId == localPlayerId`.
 - [ ] **Flush tick coalescer on logout** ([ArenaViewModel.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Desktop/ViewModel/ArenaViewModel.cs#L98-L103)):
   - Call `_coalescer.TryConsume(out _, out _, out _)` in `ClearTrackedEntities()` so an already-queued `Render`-priority `DrainPendingTicks` callback can't repopulate `LatestSnapshot`, `_trackedEntities`, `MatchId`, standings, or feed with stale pre-logout data after `ResetArenaState()`.
 - [ ] **Optional: expand `Arena.Server.Tests`**:
