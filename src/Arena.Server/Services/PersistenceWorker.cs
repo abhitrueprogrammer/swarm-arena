@@ -55,12 +55,35 @@ public sealed class PersistenceWorker(
         }
     }
 
-    private async Task RehydrateRedisAsync(CancellationToken ct)
+    internal async Task RehydrateRedisAsync(CancellationToken ct)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var redisDb = redis.GetDatabase();
 
+        var staleMatches = await db.Set<MatchRecord>()
+            .Where(m => m.Status == MatchStatus.InProgress && m.ServerRunId != _serverRunId)
+            .ToListAsync(ct);
+
+        if (staleMatches.Count > 0)
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var staleIds = staleMatches.Select(m => m.Id).ToArray();
+            await db.Set<KillEventRecord>()
+                .Where(k => staleIds.Contains(k.MatchId))
+                .ExecuteDeleteAsync(ct);
+
+            var now = DateTimeOffset.UtcNow;
+            foreach (var match in staleMatches)
+            {
+                match.Status = MatchStatus.Aborted;
+                match.EndedAt = now;
+            }
+
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            logger.LogInformation("Aborted {Count} stale in-progress match(es) on startup.", staleMatches.Count);
+        }
         var globalTotals = await db.Set<MatchParticipant>()
             .GroupBy(p => p.PlayerId)
             .Select(g => new { PlayerId = g.Key, Kills = g.Sum(p => p.Kills) })
@@ -75,30 +98,7 @@ public sealed class PersistenceWorker(
             await redisDb.SortedSetAddAsync("leaderboard:global", entries);
         }
 
-        var activeMatchId = await db.Set<MatchRecord>()
-            .Where(m => m.Status == MatchStatus.InProgress)
-            .OrderByDescending(m => m.Id)
-            .Select(m => (int?)m.Id)
-            .FirstOrDefaultAsync(ct);
-        // activeMatchId stays an int? inside the block, so every time you need the number you'd have to write activeMatchId.Value. Pass it straight to a method expecting int and the compiler yells.is int matchId just hands you a clean, non-nullable int to use. It's purely a convenience thing: fewer .Values, and the variable name says "this definitely has a value now."
-        if (activeMatchId is int matchId)
-        {
-            var matchTotals = await db.Set<KillEventRecord>()
-                .Where(k => k.MatchId == matchId)
-                .GroupBy(k => k.KillerPlayerId)
-                .Select(g => new { PlayerId = g.Key, Kills = g.Count() })
-                .ToListAsync(ct);
 
-            var key = $"leaderboard:match:{matchId}";
-            await redisDb.KeyDeleteAsync(key);
-            if (matchTotals.Count > 0)
-            {
-                var entries = matchTotals
-                    .Select(x => new SortedSetEntry(x.PlayerId.ToString(), x.Kills))
-                    .ToArray();
-                await redisDb.SortedSetAddAsync(key, entries);
-            }
-        }
     }
 
     private async Task PersistEventsAsync(IReadOnlyList<Event> events, CancellationToken ct)
@@ -122,11 +122,24 @@ public sealed class PersistenceWorker(
                             Status = MatchStatus.InProgress,
                             StartedAt = DateTimeOffset.UtcNow
                         };
-                        db.Set<MatchRecord>().Add(match);
-                        await db.SaveChangesAsync(ct);
 
-                        _currentDbMatchId = match.Id;
                         _matchStats.Clear();
+                        _currentDbMatchId = null;
+                        _pendingKills.Clear();
+                        try
+                        {
+                            db.Set<MatchRecord>().Add(match);
+                            await db.SaveChangesAsync(ct);
+                            _currentDbMatchId = match.Id;
+                        }
+                        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                        {
+                            throw;
+                        }
+                        catch (Exception ex)
+                        {
+                            logger.LogWarning(ex, "New match failed to insert, {ArenaMatchId} is now an unranked match!!", started.MatchId);
+                        }
                         break;
                     }
 
@@ -166,9 +179,14 @@ public sealed class PersistenceWorker(
                                 VictimEntityId = death.VictimId,
                                 CreatedAt = DateTimeOffset.UtcNow
                             });
-
-                            await redisDb.SortedSetIncrementAsync("leaderboard:global", killerPlayerId.ToString(), 1);
-                            await redisDb.SortedSetIncrementAsync($"leaderboard:match:{matchId}", killerPlayerId.ToString(), 1);
+                            try
+                            {
+                                await redisDb.SortedSetIncrementAsync("leaderboard:global", killerPlayerId.ToString(), 1);
+                            }
+                            catch (Exception ex)
+                            {
+                                logger.LogError(ex, "Failed to increment match leaderboard for match {MatchId} and player {PlayerId}", matchId, killerPlayerId);
+                            }
                         }
 
                         if (_pendingKills.Count >= 50)
@@ -183,6 +201,7 @@ public sealed class PersistenceWorker(
 
 
                         var match = await db.Set<MatchRecord>().FindAsync([matchId], ct);
+                        await using var tx = await db.Database.BeginTransactionAsync(ct);
                         if (match is not null && match.Status != MatchStatus.Completed)
                         {
                             match.Status = MatchStatus.Completed;
@@ -202,10 +221,9 @@ public sealed class PersistenceWorker(
                             }
                         }
                         await db.Set<KillEventRecord>().Where(k => k.MatchId == matchId).ExecuteDeleteAsync(ct);
-
                         await db.SaveChangesAsync(ct);
+                        await tx.CommitAsync(ct);
                         _pendingKills.Clear();
-                        await redisDb.KeyDeleteAsync($"leaderboard:match:{matchId}");
 
                         _matchStats.Clear();
                         _currentDbMatchId = null;

@@ -4,21 +4,22 @@
 
 Aborted/interrupted matches do not count toward match stats or `leaderboard:global`; `MatchParticipant` (completed matches only) is the single source of truth, and Redis `leaderboard:global` is rebuilt from it on startup.
 
-- [ ] In [PersistenceWorker.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Services/PersistenceWorker.cs):
+- [x] In [PersistenceWorker.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Services/PersistenceWorker.cs) & [Program.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Program.cs):
+  - Fail fast with a clear critical log in [Program.cs](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Program.cs#L33-L46) if Redis is unreachable on startup (`RedisConnectionException` caught, logged, and rethrown).
   - In `RehydrateRedisAsync` ([lines 58-102](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Services/PersistenceWorker.cs#L58-L102)):
-    - Query stale `MatchRecord` rows with `Status == MatchStatus.InProgress`.
-    - Delete their orphaned `KillEventRecord` rows (`ExecuteDeleteAsync`).
-    - Mark them `MatchStatus.Aborted` with `EndedAt = DateTimeOffset.UtcNow`, call `SaveChangesAsync`, and log the aborted count.
+    - Query stale `MatchRecord` rows with `Status == MatchStatus.InProgress && ServerRunId != _serverRunId`.
+    - Inside a single transaction: delete their orphaned `KillEventRecord` rows (`ExecuteDeleteAsync`), mark them `MatchStatus.Aborted` with `EndedAt = DateTimeOffset.UtcNow`, call `SaveChangesAsync`, commit, and log the aborted count.
     - Rebuild `leaderboard:global` solely from `MatchParticipant` (kills from aborted matches roll back on restart).
-  - Remove the unused `leaderboard:match:{matchId}` Redis key:
-    - Startup rebuild block in `RehydrateRedisAsync` ([lines 78-101](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Services/PersistenceWorker.cs#L78-L101)).
-    - Live `SortedSetIncrementAsync` in `EntityDeathEvent` ([line 171](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Services/PersistenceWorker.cs#L171)).
-    - `KeyDeleteAsync` in `MatchEnded` ([line 208](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Services/PersistenceWorker.cs#L208)).
-  - Wrap `RehydrateRedisAsync(stoppingToken)` ([line 20](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Services/PersistenceWorker.cs#L20)) in error handling / retry so a startup Redis or SQLite hiccup doesn't exit `PersistenceWorker`.
-  - In `MatchEnded` ([lines 202-204](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Services/PersistenceWorker.cs#L202-L204)), run `SaveChangesAsync(ct)` *before* `ExecuteDeleteAsync` on `KillEventRecord` (or wrap both in a transaction) so a failed save doesn't wipe kill events while leaving the match `InProgress`.
-  - Handle `MatchStarted` persistence failure ([line 34](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Services/PersistenceWorker.cs#L34)) so `_currentDbMatchId` doesn't silently stay `null` for the rest of the match.
-- [ ] Verify: `dotnet test tests\Arena.Server.Tests\Arena.Server.Tests.csproj`
-- [ ] Optional: add a `PersistenceWorker` restart test verifying stale `InProgress` matches become `Aborted`, their `KillEventRecord` rows are deleted, and `leaderboard:global` reflects `MatchParticipant` only.
+  - Remove the unused `leaderboard:match:{matchId}` Redis key (startup rebuild, live increment, and `MatchEnded` delete).
+  - In `MatchStarted` ([lines 112-145](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Services/PersistenceWorker.cs#L112-L145)):
+    - Reset `_matchStats.Clear()`, `_currentDbMatchId = null`, and `_pendingKills.Clear()` before writing to the DB.
+    - Rethrow cancellation; on other insert failures, log a warning and leave `_currentDbMatchId = null` so the match runs unranked.
+  - In `EntityDeathEvent` ([lines 151-196](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Services/PersistenceWorker.cs#L151-L196)):
+    - Wrap `SortedSetIncrementAsync("leaderboard:global", ...)` in `try/catch` (and log errors) so a transient Redis hiccup doesn't abort the rest of the batch.
+  - In `MatchEnded` ([lines 198-230](file:///D:/git/sexy_sexy_arena/src/Arena.Server/Services/PersistenceWorker.cs#L198-L230)):
+    - Wrap `ExecuteDeleteAsync` on `KillEventRecord` and `SaveChangesAsync(ct)` in a single transaction (`BeginTransactionAsync`) before resetting `_pendingKills`, `_matchStats`, and `_currentDbMatchId`.
+- [x] Verify: `dotnet test tests\Arena.Server.Tests\Arena.Server.Tests.csproj`
+- [x] Add a `PersistenceWorker` restart test ([PersistenceWorkerTests.cs](file:///D:/git/sexy_sexy_arena/tests/Arena.Server.Tests/PersistenceWorkerTests.cs)) verifying stale `InProgress` matches become `Aborted`, their `KillEventRecord` rows are deleted, and `leaderboard:global` reflects `MatchParticipant` only; runs `RehydrateRedisAsync` twice to verify nothing double-counts.
 - [ ] Optional: delete any leftover `leaderboard:match:*` keys from existing Redis instances if any are still running.
 
 ---

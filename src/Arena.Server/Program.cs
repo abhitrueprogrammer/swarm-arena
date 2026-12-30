@@ -30,10 +30,20 @@ builder.Services
     .AddEntityFrameworkStores<AppDbContext>()
     .AddUserManager<AppUserManager>();
 
-
-   builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
-       ConnectionMultiplexer.Connect(builder.Configuration.GetConnectionString("Redis")!));
-
+builder.Services.AddSingleton<IConnectionMultiplexer>(sp =>
+{
+    var connectionString = builder.Configuration.GetConnectionString("Redis")!;
+    try
+    {
+        return ConnectionMultiplexer.Connect(connectionString);
+    }
+    catch (RedisConnectionException ex)
+    {
+        var log = sp.GetRequiredService<ILoggerFactory>().CreateLogger("Redis");
+        log.LogCritical(ex, "Could not connect to Redis at {Redis}. Make sure Redis is running.", connectionString);
+        throw;
+    }
+});
 builder.Services.AddSingleton(commandChannel);
 builder.Services.AddSingleton<ArenaStateStore>();
 // Register the channel reader used by ArenaWorker.
@@ -118,6 +128,6 @@ app.MapGet("/me", (ClaimsPrincipal user) =>
         username = user.Identity?.Name,
         playerId = int.Parse(user.FindFirstValue("player_id")!)
     })
-.RequireAuthorization();  
+.RequireAuthorization();
 
 app.Run();

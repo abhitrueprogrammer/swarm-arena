@@ -11,7 +11,7 @@ executed by the server.
 
 3. Clean split: New clients can be made easily. 2 clients `Bot.exe` and `GUI.exe` are included by default; they use `./src/Arena.Bot.Core` and `./src/Arena.Client` which ships libraries to make making a new Client easier.
 
-4. Solid network code: Written with SignalR, Identity framework and protected concurrent code; ensuring a stable netcode and optimal performance. User data is put into db after a match; it remains authoritative and can recover the leaderboard after a full server crash.
+4. Solid network code: Written with SignalR, Identity framework and protected concurrent code; ensuring a stable netcode and optimal performance. User data is put into db after a match; it remains authoritative and can recover the leaderboard after a full server crash. When crashed kill records and match info can still be recovered by inspecting the db, cleaned on server restart.
 
 5. Protected Against Slop: Everything except `tests` is either written by a human or only accepted after careful review to ensure the code is well reviewed and maintainable.
 
