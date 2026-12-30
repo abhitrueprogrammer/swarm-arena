@@ -26,7 +26,27 @@ executed by the server.
 
 ## Setup
 
+Download the latest zips from the [Releases](https://github.com/abhitrueprogrammer/swarm-arena/releases) page (no .NET runtime required).
 
+### Play (Desktop client)
+1. Download and unzip `swarm-arena-desktop-v<version>-win-x64.zip`.
+2. Run `Arena.Desktop.exe` and connect to a running server URL.
+
+### Run extra bots (optional)
+1. Unzip `swarm-arena-bot-v<version>-<win-x64|linux-x64>.zip`.
+2. Run:
+   ```bash
+   ./Arena.Bot.Worker --ServerUrl=http://localhost:5030 --Auth:Email=bot2@arena.local --Auth:Password=Passw0rd!
+   ```
+   Use a unique email per bot instance.
+
+### Host a server
+1. Start [Redis](https://redis.io/) (default: `localhost:6379`), or run `docker compose up -d` from this repo.
+2. Unzip `swarm-arena-server-v<version>-<win-x64|linux-x64>.zip`.
+3. Run:
+   ```bash
+   ./Arena.Server --ConnectionStrings:Redis=localhost:6379
+   ```
 
 ## Adding Strategy plugins
 **Prerequisite:** [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) installed (`dotnet --version`).
@@ -39,7 +59,7 @@ executed by the server.
 4. Restart [`Arena.Desktop`](./src/Arena.Desktop).
 
 ## Dev instructions
-I appreciate any PR or issue contribution. See [`CONTRIBUTING.md`](./CONTRIBUTING.md) for development setup and contribution steps.
+We appreciate any PR or issue contribution. See [`CONTRIBUTING.md`](./CONTRIBUTING.md) for development setup and contribution steps.
 
 ## Fun ideas left on table
 1. Player strats that coordinates all bots like an actual swarm

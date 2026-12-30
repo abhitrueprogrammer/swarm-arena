@@ -13,7 +13,7 @@ var commandChannel = Channel.CreateUnbounded<Command>();
 builder.Services.AddSignalR();
 //register for auth by m$ id
 builder.Services.AddDbContext<AppDbContext>(opt =>
-    opt.UseSqlite(builder.Configuration.GetConnectionString("Default")));
+    opt.UseSqlite(builder.Configuration.GetConnectionString("DB")));
 
 builder.Services.AddAuthorization();
 builder.Services.AddScoped<
