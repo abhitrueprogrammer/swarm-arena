@@ -60,3 +60,4 @@ nunit-*.xml
 *.db-shm
 *.db-wal
 .vs
+screenshots/showcase.mp4
