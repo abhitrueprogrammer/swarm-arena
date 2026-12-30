@@ -7,7 +7,7 @@ validates ownership, applies rate limits, and runs the simulation. Strategies
 run in the player's console application; player code is not uploaded to or
 executed by the server.
 
-2. Strategies: Upto 10 fun bot strategies. Can easily add new strategies in the future with an interface that takes in current match state and gives its decision as move or attack. See `.src/Strats`. 
+2. Strategies: Upto 10 fun bot strategies. Can create and add custom strategies using plugins.
 
 3. Clean split: New clients can be made easily. 2 clients `Bot.exe` and `GUI.exe` are included by default; they use `./src/Arena.Bot.Core` and `./src/Arena.Client` which ships libraries to make making a new Client easier.
 
@@ -23,6 +23,15 @@ executed by the server.
 
 ## Setup
 
+
+
+## Adding Strategy plugins
+**Prerequisite:** .NET 10 SDK installed (`dotnet --version`).
+1. Copy `examples/SampleBotPlugin` to `examples/MyBot` and edit `Decide(...)` in `SampleStrategy.cs`. Change the class name to your strategy name.
+2. Build:
+   dotnet build examples\MyBot -c Release
+3. Copy `examples\MyBot\bin\Release\net10.0\MyBot.dll` into the `plugins\` folder next to `Arena.Desktop.exe`.
+4. Restart `Arena.Desktop`.
 
 ## Dev instructions
 I appreciate any PR or issue contribution. Read our `contributing.md`. 
@@ -55,3 +64,11 @@ Run server with:
   ```
   You can run as many bots as you want by just changing the email to something unique
 
+## Fun ideas left on table:
+1. Player strats that coordinates all bots like an actual swarm
+2. Custom strats using a UI custom script writer or Pluggable .dll based bot strats.
+3. Skill based global leaderboard instead of kill feed
+4. Fog of war, bots see only a few paces ahead, powerup to increase visibility
+5. Multiple rooms, supporting 1v1/custom rule per room.
+6. Match replay viewer: Almost everything is deterministic(for a given seed), saving command log can replay the whole match in its entirety.
+7. Actual spectator mode that lets the player spectate without login.

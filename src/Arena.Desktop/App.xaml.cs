@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using System.Configuration;
 using System.Data;
+using System.IO;
 using System.Net.Http;
 using System.Windows;
 
@@ -30,15 +31,20 @@ public partial class App : Application
 
     private static void ConfigureServices(ServiceCollection services)
     {
+        var builtIns = BuiltInStrategies.All.Select(s =>
+            new StrategyDescriptor(s.Id, s.DisplayName, "BuiltIn", s.Create, s.Description));
+
+        var plugins = StrategyPluginLoader
+            .LoadFromDirectory(Path.Combine(AppContext.BaseDirectory, "plugins"))
+            .Select(s => new StrategyDescriptor(s.Id, s.DisplayName, "Plugin", s.Create, s.Description));
+
         services.AddTransient<LoginViewModel>();
         services.AddSingleton<ArenaViewModel>();
         services.AddSingleton<EntityRosterViewModel>();
         services.AddSingleton<LeaderboardViewModel>();
         services.AddSingleton<EventFeedViewModel>();
-        services.AddSingleton(new StrategyRegistry(
-            BuiltInStrategies.All.Select(s =>
-                new StrategyDescriptor(s.Id, s.DisplayName, "BuiltIn", s.Create, s.Description))));
-        services.AddSingleton<BotRunnerService>();
+
+        services.AddSingleton(new StrategyRegistry(builtIns.Concat(plugins))); services.AddSingleton<BotRunnerService>();
         services.AddSingleton<MainWindowViewModel>();
         services.AddHttpClient("ArenaAuth");
         services.AddLogging();

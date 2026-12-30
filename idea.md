@@ -60,6 +60,7 @@ Ideas that I thought were cool and asked LLM to add to this file to review layer
 ## Nice-to-Have Ideas
 
 ### `UserSettingsService`
+- Why not done: other than email/server remember other things shouldn't be persisted
 - Create `src/Arena.Desktop/Models/UserSettings.cs` and `src/Arena.Desktop/Services/UserSettingsService.cs`.
 - Persist non-sensitive JSON settings to `%LocalAppData%\HeadlessArena\settings.json` using atomic write (temp file + `File.Move(..., overwrite: true)`), falling back to defaults on corrupt JSON:
   - `LastServerUrl`
@@ -70,12 +71,14 @@ Ideas that I thought were cool and asked LLM to add to this file to review layer
 - Tests (`tests/Arena.Desktop.Tests/UserSettingsServiceTests.cs`): round-trip save/load in temp dir, fallback on corrupt JSON, password never serialized.
 
 ### JSON / Configurable & User-Codable Strategies
+- JSON is restrictive, Rosyln is too complicated for v1.0
 - Store user presets/scripts under `%LocalAppData%\HeadlessArena\strategies\`.
 - Add a JSON/UI-driven `ConfigurableStrategy : IEntityStrategy` (target priority, retreat HP threshold, kite distance).
 - Optional later step: Roslyn C# / collectible `AssemblyLoadContext` / sandboxed script loader registering dynamic `StrategyDescriptor` entries into `StrategyRegistry` with hot-reload.
 - **Prerequisite before exposing `Arena.Bot.Core` as a public SDK:** normalize global namespaces (`EntityContext`, `EntityOrchestrator`, `Direction`) and add per-strategy execution timeout/watchdog guards on top of `EntityOrchestrator`'s `ConcurrentDictionary` + `try/catch` isolation.
 
 ### Manual Control
+- Why not done: ticks are too fast
 - Extend `EntityControlMode` (`Bot`, `Manual`, `Paused`). `BotRunnerService` removes any entity switched to `Manual` via `EntityOrchestrator.RemoveStrategy(entityId)` so AI never overwrites human input (`TickCommands.Collapse` is last-action-wins per 50 ms tick).
 - Window-level `PreviewKeyDown` controller (`ManualInputController`, ignoring input when focus is in a `TextBox`/`ComboBox`):
   - `W/A/S/D` or Arrow keys: `MoveAsync(selectedId, dir)`
