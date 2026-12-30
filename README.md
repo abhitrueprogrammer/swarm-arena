@@ -1,89 +1,57 @@
 
-## Ways to play: 
+Allows matches between swarms of 10 bots belonging to each player on a 20tick server. Multiple people can join; and utilize the built in strategies and random powerups littered across the map to ensure most kills. Built in .NET with C#. 
 
-The long-term goal is to let multiple players compete with their own bot
-strategies. Each player runs a console application that connects to the arena
-and controls up to 10 entities. Two or more console applications can therefore
-bring separate swarms into the same match.
-
-The server remains authoritative: clients choose actions, but the server
+## Key Features:
+1. The server remains authoritative: clients choose actions, but the server
 validates ownership, applies rate limits, and runs the simulation. Strategies
 run in the player's console application; player code is not uploaded to or
 executed by the server.
 
-The built-in strategies will include a random walker and a hunter. Players can
-also implement custom strategies against the same client contract and compete
-with them.
+2. Strategies: Upto 10 fun bot strategies. Can easily add new strategies in the future with an interface that takes in current match state and gives its decision as move or attack. See `.src/Strats`. 
 
-0. Install prereqs:
+3. Clean split: New clients can be made easily. 2 clients `Bot.exe` and `GUI.exe` are included by default; they use `./src/Arena.Bot.Core` and `./src/Arena.Client` which ships libraries to make making a new Client easier.
+
+4. Solid network code: Written with SignalR, Identity framework and protected concurrent code; ensuring a stable netcode and optimal performance. User data is put into db after a match; it remains authoritative and can recover the leaderboard after a full server crash.
+
+5. Protected Against Slop: Everything except `tests` is either written by a human or only accepted after careful review to ensure the code is well reviewed and maintainable.
+
+## Screenshots:
+
+1. Arena:  ![arena](./screenshots/arena.png)
+
+2. Login: ![login window](./screenshots/login.png)
+
+## Setup
+
+
+## Dev instructions
+I appreciate any PR or issue contribution. Read our `contributing.md`. 
+
+### Pre requisites needed:
+1. docker
+2. dotnet 10.0 SDK
+
+### Install prereqs:
 ```bash
    dotnet restore
 ```
-Migrate DB
-```
-dotnet ef database update
-```
-1. How to run server:
+
+### How to run server:
 Run redis:
 `docker compose up -d`
 
 Run server with: 
 `dotnet run --project src/Arena.Server`
 
-## Play game: 
-2. Run your client:
-  `dotnet run --project src/Arena.Bot.Worker -- --Auth:Email=bot2@arena.local --Auth:Password=Passw0rd!`
-
-  `dotnet run --project src/Arena.Desktop`
-
-## Debug:
-
-2. Join player with:
+### Running the client: 
+1. Run the client:
 ```bash
-curl -X POST http://localhost:5030/api/debug/commands \
-  -H "Content-Type: application/json" \
-  -d '{
-    "type": "Join",
-    "playerId": 1
-  }'
+  dotnet run --project src/Arena.Desktop
 ```
 
-3. Move yourself right:
-```bash
-curl -X POST http://localhost:5030/api/debug/commands \
-  -H "Content-Type: application/json" \
-  -d '{
-    "type": "Move",
-    "entityId": 0,
-    "direction": "Right"
-  }'
-```
+2. Run bots if needed:
+  ```bash
+  dotnet run --project src/Arena.Bot.Worker -- --Auth:Email=bot2@arena.local --Auth:Password=Passw0rd!
+  ```
+  You can run as many bots as you want by just changing the email to something unique
 
-4. Attack upward:
-
-```bash
-curl -X POST http://localhost:5030/api/debug/commands \
-  -H "Content-Type: application/json" \
-  -d '{
-    "type": "Attack",
-    "entityId": 0,
-    "direction": "Up"
-  }'
-```
-
-5. Disconnect player:
-```bash
-
-curl -X POST http://localhost:5030/api/debug/commands \
-  -H "Content-Type: application/json" \
-  -d '{
-    "type": "Disconnect",
-    "playerId": 1
-  }'
-
-```
-
-6. Read the current state of the grid
-```bash
-curl http://localhost:5030/api/state
-```
