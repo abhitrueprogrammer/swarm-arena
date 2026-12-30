@@ -1,6 +1,11 @@
 # swarm-arena
 
 Allows matches between swarms of 10 bots belonging to each player on a 20tick server. Multiple people can join; and utilize the built in strategies and random powerups littered across the map to ensure most kills. Built in [.NET](https://dotnet.microsoft.com/) with [C#](https://learn.microsoft.com/dotnet/csharp/).
+## Demo
+
+https://github.com/user-attachments/assets/9789b5e6-4abc-423b-a8be-9baf0fceaf4f
+
+<sub>Also on [YouTube (1080p60)](https://youtu.be/i-HccVhR2Oc)</sub>
 
 ## Key Features
 1. The server remains authoritative: clients choose actions, but the server
