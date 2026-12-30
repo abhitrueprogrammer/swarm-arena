@@ -78,7 +78,7 @@ public sealed class LeaderboardViewModelTests
         arena.DrainPendingTicks();
 
         var row = Assert.Single(leaderboard.Standings);
-        Assert.Equal(new Standings(PlayerId: 1, Kills: 3, Deaths: 2, AliveCount: 0, IsLocalPlayer: true), row);
+        Assert.Equal((1, 3, 2, 0, true), (row.PlayerId, row.Kills, row.Deaths, row.AliveCount, row.IsLocalPlayer));
     }
 
     [Fact]
@@ -105,12 +105,12 @@ public sealed class LeaderboardViewModelTests
 
         Assert.Equal(
             [
-                new Standings(PlayerId: 1, Kills: 8, Deaths: 4, AliveCount: 1, IsLocalPlayer: false),
-                new Standings(PlayerId: 2, Kills: 5, Deaths: 1, AliveCount: 1, IsLocalPlayer: false),
-                new Standings(PlayerId: 3, Kills: 5, Deaths: 1, AliveCount: 1, IsLocalPlayer: true),
-                new Standings(PlayerId: 4, Kills: 5, Deaths: 2, AliveCount: 2, IsLocalPlayer: false),
+                (1, 8, 4, 1, false),
+                (2, 5, 1, 1, false),
+                (3, 5, 1, 1, true),
+                (4, 5, 2, 2, false),
             ],
-            leaderboard.Standings);
+            leaderboard.Standings.Select(r => (r.PlayerId, r.Kills, r.Deaths, r.AliveCount, r.IsLocalPlayer)));
     }
 
     [Fact]

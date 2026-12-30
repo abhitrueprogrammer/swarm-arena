@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Arena.Contracts;
 using Arena.Desktop.Models;
 using Arena.Desktop.Services;
@@ -7,12 +8,6 @@ using CommunityToolkit.Mvvm.Input;
 namespace Arena.Desktop.ViewModel
 {
     public record LeaderboardRankedEntry(int Rank, int PlayerId, int Kills);
-    public sealed record Standings(
-        int PlayerId,
-        int Kills,
-        int Deaths,
-        int AliveCount,
-        bool IsLocalPlayer);
 
     public partial class LeaderboardViewModel : ObservableObject, IDisposable
     {
@@ -25,8 +20,8 @@ namespace Arena.Desktop.ViewModel
 
         [ObservableProperty]
         private LeaderboardRankedEntry[] globalTop = Array.Empty<LeaderboardRankedEntry>();
-        [ObservableProperty]
-        private Standings[] standings = Array.Empty<Standings>();
+        public ObservableCollection<StandingRow> Standings { get; } = new();
+        private readonly Dictionary<int, StandingRow> _rowsByPlayer = new();
         [ObservableProperty]
         private bool isBannerVisible = false;
 
@@ -73,26 +68,7 @@ namespace Arena.Desktop.ViewModel
                 }
             }
 
-            var localPlayerId = _arena.LocalPlayerId;
-            var standings = trackedEntities.Values
-                .GroupBy(e => e.PlayerId)
-                .Select(g =>
-                {
-                    var playerId = g.Key;
-                    var kills = g.Sum(e => e.Kills);
-                    var deaths = g.Sum(e => e.Deaths);
-                    var aliveCount = g.Count(e => e.IsAlive);
-                    return new Standings(playerId, kills, deaths, aliveCount, playerId == localPlayerId);
-                })
-                .OrderByDescending(s => s.Kills)
-                .ThenBy(s => s.Deaths)
-                .ThenBy(s => s.PlayerId)
-                .ToArray();
-
-            if (!standings.SequenceEqual(Standings))
-            {
-                Standings = standings;
-            }
+            SyncStandings(trackedEntities, _arena.LocalPlayerId);
         }
 
         [RelayCommand]
@@ -109,9 +85,58 @@ namespace Arena.Desktop.ViewModel
         public void ClearForLogout()
         {
             GlobalTop = Array.Empty<LeaderboardRankedEntry>();
-            Standings = Array.Empty<Standings>();
+            _rowsByPlayer.Clear();
+            Standings.Clear();
             IsBannerVisible = false;
             BannerText = string.Empty;
+        }
+        private void SyncStandings(IReadOnlyDictionary<int, TrackedEntity> trackedEntities, int localPlayerId)
+        {
+            var next = trackedEntities.Values
+                .GroupBy(e => e.PlayerId)
+                .Select(g => (
+                    PlayerId: g.Key,
+                    Kills: g.Sum(e => e.Kills),
+                    Deaths: g.Sum(e => e.Deaths),
+                    AliveCount: g.Count(e => e.IsAlive)))
+                .OrderByDescending(s => s.Kills)
+                .ThenBy(s => s.Deaths)
+                .ThenBy(s => s.PlayerId)
+                .ToList();
+
+            var activeIds = next.Select(s => s.PlayerId).ToHashSet();
+
+            for (int i = Standings.Count - 1; i >= 0; i--)
+            {
+                var row = Standings[i];
+                if (!activeIds.Contains(row.PlayerId))
+                {
+                    Standings.RemoveAt(i);
+                    _rowsByPlayer.Remove(row.PlayerId);
+                }
+            }
+
+            for (int i = 0; i < next.Count; i++)
+            {
+                var s = next[i];
+                if (!_rowsByPlayer.TryGetValue(s.PlayerId, out var row))
+                {
+                    row = new StandingRow(s.PlayerId);
+                    _rowsByPlayer[s.PlayerId] = row;
+                    Standings.Insert(i, row);
+                }
+                else
+                {
+                    int currentIndex = Standings.IndexOf(row);
+                    if (currentIndex != i)
+                        Standings.Move(currentIndex, i);
+                }
+
+                row.Kills = s.Kills;
+                row.Deaths = s.Deaths;
+                row.AliveCount = s.AliveCount;
+                row.IsLocalPlayer = s.PlayerId == localPlayerId;
+            }
         }
     }
 }

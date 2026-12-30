@@ -10,7 +10,7 @@ public partial class ArenaGridCanvas
     public const int MaxActiveEffects = 300;
 
     private readonly List<TransientVisualEffect> _activeEffects = new();
-    private readonly DispatcherTimer _fxTimer = new(DispatcherPriority.Render)
+    private readonly DispatcherTimer _fxTimer = new(DispatcherPriority.Background)
     {
         Interval = TimeSpan.FromMilliseconds(33)
     };
