@@ -210,34 +210,30 @@ public partial class ArenaGridCanvas
                 continue;
 
             var progress = ComputeProgress(fx, nowUtc);
-            dc.PushOpacity(1.0 - progress);
-            try
+            if (progress >= 1.0)
+                continue;
+
+            var bucket = OpacityBucket(progress);
+            switch (fx.Kind)
             {
-                switch (fx.Kind)
-                {
-                    case VisualEffectKind.SpawnPulse:
-                        DrawPulse(dc, fx.X, fx.Y, progress, _fxJoinPen);
-                        break;
-                    case VisualEffectKind.RespawnPulse:
-                        DrawPulse(dc, fx.X, fx.Y, progress, _reflectShieldPen);
-                        break;
-                    case VisualEffectKind.Sweep:
-                        DrawSweep(dc, fx.X, fx.Y, progress);
-                        break;
-                    case VisualEffectKind.Blast:
-                        DrawBlast(dc, fx.X, fx.Y, fx.Radius, progress);
-                        break;
-                    case VisualEffectKind.HitFlash:
-                        DrawHitFlash(dc, fx.X, fx.Y);
-                        break;
-                    case VisualEffectKind.DeathBurst:
-                        DrawDeathBurst(dc, fx.X, fx.Y, progress);
-                        break;
-                }
-            }
-            finally
-            {
-                dc.Pop();
+                case VisualEffectKind.SpawnPulse:
+                    DrawPulse(dc, fx.X, fx.Y, progress, _fxJoinPens[bucket]);
+                    break;
+                case VisualEffectKind.RespawnPulse:
+                    DrawPulse(dc, fx.X, fx.Y, progress, _fxRespawnPens[bucket]);
+                    break;
+                case VisualEffectKind.Sweep:
+                    DrawSweep(dc, fx.X, fx.Y, progress, bucket);
+                    break;
+                case VisualEffectKind.Blast:
+                    DrawBlast(dc, fx.X, fx.Y, fx.Radius, progress, bucket);
+                    break;
+                case VisualEffectKind.HitFlash:
+                    DrawHitFlash(dc, fx.X, fx.Y, bucket);
+                    break;
+                case VisualEffectKind.DeathBurst:
+                    DrawDeathBurst(dc, fx.X, fx.Y, progress, bucket);
+                    break;
             }
         }
 
@@ -248,25 +244,21 @@ public partial class ArenaGridCanvas
                 continue;
 
             var progress = ComputeProgress(fx, nowUtc);
-            dc.PushOpacity(1.0 - progress);
-            try
+            if (progress >= 1.0)
+                continue;
+
+            var bucket = OpacityBucket(progress);
+            switch (fx.Kind)
             {
-                switch (fx.Kind)
-                {
-                    case VisualEffectKind.LanceBeam:
-                        DrawLanceBeam(dc, fx.X, fx.Y, fx.TargetX, fx.TargetY);
-                        break;
-                    case VisualEffectKind.ShieldReflect:
-                        DrawShieldReflect(dc, fx.X, fx.Y, fx.TargetX, fx.TargetY);
-                        break;
-                    case VisualEffectKind.StrikeLine:
-                        DrawStrikeLine(dc, fx.X, fx.Y, fx.TargetX, fx.TargetY);
-                        break;
-                }
-            }
-            finally
-            {
-                dc.Pop();
+                case VisualEffectKind.LanceBeam:
+                    DrawLanceBeam(dc, fx.X, fx.Y, fx.TargetX, fx.TargetY, bucket);
+                    break;
+                case VisualEffectKind.ShieldReflect:
+                    DrawShieldReflect(dc, fx.X, fx.Y, fx.TargetX, fx.TargetY, bucket);
+                    break;
+                case VisualEffectKind.StrikeLine:
+                    DrawStrikeLine(dc, fx.X, fx.Y, fx.TargetX, fx.TargetY, bucket);
+                    break;
             }
         }
     }
@@ -283,55 +275,58 @@ public partial class ArenaGridCanvas
         dc.DrawEllipse(null, pen, RectCenter(TileRect(col, row)), r, r);
     }
 
-    private void DrawSweep(DrawingContext dc, int col, int row, double progress)
+    private void DrawSweep(DrawingContext dc, int col, int row, double progress, int bucket)
     {
-        dc.DrawRectangle(_fxSweepFillBrush, null, AreaRect(col, row, radius: 1));
+        dc.DrawRectangle(_fxSweepFillBrushes[bucket], null, AreaRect(col, row, radius: 1));
         double r = (0.5 + 1.1 * progress) * _layout.Tile;
-        dc.DrawEllipse(null, _whirlwindRingPen, RectCenter(TileRect(col, row)), r, r);
+        dc.DrawEllipse(null, _fxWhirlwindRingPens[bucket], RectCenter(TileRect(col, row)), r, r);
     }
 
-    private void DrawBlast(DrawingContext dc, int col, int row, int radius, double progress)
+    private void DrawBlast(DrawingContext dc, int col, int row, int radius, double progress, int bucket)
     {
-        dc.DrawRectangle(_fxBlastFillBrush, _fxBlastPen, AreaRect(col, row, radius));
+        var pen = _fxBlastPens[bucket];
+        dc.DrawRectangle(_fxBlastFillBrushes[bucket], pen, AreaRect(col, row, radius));
         double r = (0.3 + (radius + 0.3) * progress) * _layout.Tile;
-        dc.DrawEllipse(null, _fxBlastPen, RectCenter(TileRect(col, row)), r, r);
+        dc.DrawEllipse(null, pen, RectCenter(TileRect(col, row)), r, r);
     }
 
-    private void DrawHitFlash(DrawingContext dc, int col, int row)
+    private void DrawHitFlash(DrawingContext dc, int col, int row, int bucket)
     {
         double inset = Math.Min(TileInset, _layout.Tile / 5);
-        dc.DrawRectangle(_fxHitFillBrush, null, TileRect(col, row, inset));
+        dc.DrawRectangle(_fxHitFillBrushes[bucket], null, TileRect(col, row, inset));
     }
 
-    private void DrawDeathBurst(DrawingContext dc, int col, int row, double progress)
+    private void DrawDeathBurst(DrawingContext dc, int col, int row, double progress, int bucket)
     {
         var rect = TileRect(col, row);
+        var pen = _fxStrikePens[bucket];
         double r = (0.2 + 0.9 * progress) * _layout.Tile; // starting r+endingr*progress
-        dc.DrawEllipse(null, _fxStrikePen, RectCenter(rect), r, r);
-        DrawX(dc, _fxStrikePen, rect);
+        dc.DrawEllipse(null, pen, RectCenter(rect), r, r);
+        DrawX(dc, pen, rect);
     }
 
-    private void DrawLanceBeam(DrawingContext dc, int col, int row, int targetCol, int targetRow)
+    private void DrawLanceBeam(DrawingContext dc, int col, int row, int targetCol, int targetRow, int bucket)
     {
         var p1 = RectCenter(TileRect(col, row));
         var p2 = RectCenter(TileRect(targetCol, targetRow));
-        dc.DrawLine(_fxLanceGlowPen, p1, p2);
-        dc.DrawLine(_fxLanceCorePen, p1, p2);
+        dc.DrawLine(_fxLanceGlowPens[bucket], p1, p2);
+        dc.DrawLine(_fxLanceCorePens[bucket], p1, p2);
     }
 
-    private void DrawShieldReflect(DrawingContext dc, int col, int row, int targetCol, int targetRow)
+    private void DrawShieldReflect(DrawingContext dc, int col, int row, int targetCol, int targetRow, int bucket)
     {
         var center = RectCenter(TileRect(col, row));
+        var pen = _fxReflectPens[bucket];
         double r = _layout.Tile * 0.48;
-        dc.DrawEllipse(null, _fxReflectPen, center, r, r);
+        dc.DrawEllipse(null, pen, center, r, r);
 
         if (col != targetCol || row != targetRow)
-            dc.DrawLine(_fxReflectPen, center, RectCenter(TileRect(targetCol, targetRow)));
+            dc.DrawLine(pen, center, RectCenter(TileRect(targetCol, targetRow)));
     }
 
-    private void DrawStrikeLine(DrawingContext dc, int col, int row, int targetCol, int targetRow)
+    private void DrawStrikeLine(DrawingContext dc, int col, int row, int targetCol, int targetRow, int bucket)
     {
-        dc.DrawLine(_fxStrikePen, RectCenter(TileRect(targetCol, targetRow)), RectCenter(TileRect(col, row)));
+        dc.DrawLine(_fxStrikePens[bucket], RectCenter(TileRect(targetCol, targetRow)), RectCenter(TileRect(col, row)));
     }
 
 

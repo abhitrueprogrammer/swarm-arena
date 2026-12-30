@@ -17,4 +17,8 @@
     <ProjectReference Include="..\Arena.Contracts\Arena.Contracts.csproj" />
     <ProjectReference Include="..\Arena.Client\Arena.Client.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
 </Project>

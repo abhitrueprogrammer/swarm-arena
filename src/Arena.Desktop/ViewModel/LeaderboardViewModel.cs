@@ -89,7 +89,10 @@ namespace Arena.Desktop.ViewModel
                 .ThenBy(s => s.PlayerId)
                 .ToArray();
 
-            Standings = standings;
+            if (!standings.SequenceEqual(Standings))
+            {
+                Standings = standings;
+            }
         }
 
         [RelayCommand]

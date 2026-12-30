@@ -49,6 +49,11 @@ try {
             -r $t.Rid `
             --self-contained true `
             -p:Version=$Version `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:SatelliteResourceLanguages=en `
+            -p:DebugType=none `
+            -p:DebugSymbols=false `
             -o $outDir
         if ($LASTEXITCODE -ne 0) { throw "Publish failed for $bundleName." }
 

@@ -35,16 +35,19 @@ namespace Arena.Desktop.Controls
         private static readonly Pen _ownerPen = MakePen(Color.FromRgb(0xF8, 0xFA, 0xFC), 2.0);     // #F8FAFC off-white, 2 thick
         private static readonly Pen _selectionPen = MakePen(Color.FromRgb(0xFF, 0xFF, 0x00), 3.0); // #FFFF00 bright yellow, 3 thick
 
-        // Transient visual effect brushes & pens
-        private static readonly Brush _fxHitFillBrush = MakeBrush(Color.FromArgb(0x73, 0xEF, 0x44, 0x44));   // ~45% alpha red
-        private static readonly Brush _fxSweepFillBrush = MakeBrush(Color.FromArgb(0x33, 0xF9, 0x73, 0x16)); // ~20% alpha amber
-        private static readonly Brush _fxBlastFillBrush = MakeBrush(Color.FromArgb(0x33, 0xEF, 0x44, 0x44)); // ~20% alpha red
-        private static readonly Pen _fxStrikePen = MakePen(_healthLowBrush, 2.0);                            // reused for StrikeLine and DeathBurst
-        private static readonly Pen _fxJoinPen = MakePen(_healthHighBrush, 2.0);
-        private static readonly Pen _fxLanceGlowPen = MakePen(Color.FromArgb(0x66, 0xA8, 0x55, 0xF7), 8.0);  // ~40% alpha violet
-        private static readonly Pen _fxLanceCorePen = MakePen(Color.FromRgb(0xE9, 0xD5, 0xFF), 2.5);         // #E9D5FF pale violet
-        private static readonly Pen _fxBlastPen = MakePen(_shockwaveBrush, 2.5);
-        private static readonly Pen _fxReflectPen = MakePen(ReflectShieldBrush, 2.5);
+        // Transient visual effect brushes & pens (pre-frozen opacity buckets to avoid PushOpacity layers)
+        private const int FxOpacityBuckets = 16;
+        private static readonly Brush[] _fxHitFillBrushes = MakeOpacityBrushes(Color.FromArgb(0x73, 0xEF, 0x44, 0x44));   // ~45% alpha red
+        private static readonly Brush[] _fxSweepFillBrushes = MakeOpacityBrushes(Color.FromArgb(0x33, 0xF9, 0x73, 0x16)); // ~20% alpha amber
+        private static readonly Brush[] _fxBlastFillBrushes = MakeOpacityBrushes(Color.FromArgb(0x33, 0xEF, 0x44, 0x44)); // ~20% alpha red
+        private static readonly Pen[] _fxStrikePens = MakeOpacityPens(Color.FromRgb(0xEF, 0x44, 0x44), 2.0);              // reused for StrikeLine and DeathBurst
+        private static readonly Pen[] _fxJoinPens = MakeOpacityPens(Color.FromRgb(0x22, 0xC5, 0x5E), 2.0);
+        private static readonly Pen[] _fxRespawnPens = MakeOpacityPens(Color.FromRgb(0x06, 0xB6, 0xD4), 2.0);
+        private static readonly Pen[] _fxWhirlwindRingPens = MakeOpacityPens(Color.FromRgb(0xF9, 0x73, 0x16), 3.0);
+        private static readonly Pen[] _fxLanceGlowPens = MakeOpacityPens(Color.FromArgb(0x66, 0xA8, 0x55, 0xF7), 8.0);    // ~40% alpha violet
+        private static readonly Pen[] _fxLanceCorePens = MakeOpacityPens(Color.FromRgb(0xE9, 0xD5, 0xFF), 2.5);           // #E9D5FF pale violet
+        private static readonly Pen[] _fxBlastPens = MakeOpacityPens(Color.FromRgb(0xEF, 0x44, 0x44), 2.5);
+        private static readonly Pen[] _fxReflectPens = MakeOpacityPens(Color.FromRgb(0x06, 0xB6, 0xD4), 2.5);
 
         // Board background & grid
         private protected readonly SolidColorBrush _backgroundBrush = MakeBrush(Color.FromRgb(0x1E, 0x1E, 0x1E)); // #1E1E1E dark charcoal gray
@@ -82,6 +85,37 @@ namespace Arena.Desktop.Controls
             if (dashStyle is not null) pen.DashStyle = dashStyle;
             pen.Freeze();
             return pen;
+        }
+
+        private static Brush[] MakeOpacityBrushes(Color baseColor)
+        {
+            var brushes = new Brush[FxOpacityBuckets];
+            for (int i = 0; i < FxOpacityBuckets; i++)
+            {
+                double opacity = (i + 1) / (double)FxOpacityBuckets;
+                brushes[i] = MakeBrush(ScaleAlpha(baseColor, opacity));
+            }
+            return brushes;
+        }
+
+        private static Pen[] MakeOpacityPens(Color baseColor, double thickness)
+        {
+            var pens = new Pen[FxOpacityBuckets];
+            for (int i = 0; i < FxOpacityBuckets; i++)
+            {
+                double opacity = (i + 1) / (double)FxOpacityBuckets;
+                pens[i] = MakePen(ScaleAlpha(baseColor, opacity), thickness);
+            }
+            return pens;
+        }
+
+        private static Color ScaleAlpha(Color color, double opacity) =>
+            Color.FromArgb((byte)Math.Round(color.A * opacity), color.R, color.G, color.B);
+
+        private static int OpacityBucket(double progress)
+        {
+            double opacity = Math.Clamp(1.0 - progress, 0.0, 1.0);
+            return Math.Clamp((int)Math.Ceiling(opacity * FxOpacityBuckets) - 1, 0, FxOpacityBuckets - 1);
         }
 
         private static Brush BrushForPlayer(int playerId)
